@@ -33,7 +33,7 @@ v4 (dibatalkan): jalur Python = `torch` CUDA 2.3GB + kokoro + model 327MB = ~2.5
 
 ## Fondasi teknis terverifikasi (fakta)
 
-- Word timestamps presisi di jalur Python: `Result.tokens` = `MToken(text, start_ts, end_ts)`. **Di jalur ONNX/WebGPU: HARUS diverifikasi (GATE G1)** - `kokoro-js` versi terbaru: periksa API apakah menyediakan phoneme/word timestamps pada hasil; jika tidak ada, fallback highlight per kalimat (jujur, bukan estimasi).
+- Word timestamps: jalur Python punya (MToken) tapi sudah tidak dipakai. **G1 VERDICT (kokoro-js 1.2.1, terverifikasi Node): generate() = RawAudio (audio Float32Array + sampling_rate) TANPA word/phoneme timestamps; stream() juga tanpa timings.** Keputusan final: highlight **per kalimat** - sintesis per kalimat, offset absolut dari durasi masing-masing (presisi, bukan estimasi). Tabel `words` menyimpan baris per kalimat.
 - Voice: 54 voice Kokoro v1.0 tersedia di jalur ONNX termasuk `af_heart`; voice file kecil (~1-4MB per voice).
 - Fonemisasi English: `kokoro-js` mem-bundle misaki JS + espeak-ng WASM (tanpa install terpisah).
 - Model: `kokoro-v1_0.onnx` ~310MB (fp32) - **kualitas penuh, satu-satunya varian di produk**; tanpa varian quantized/int8.

@@ -1,14 +1,71 @@
-// Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
-#[tauri::command]
-fn greet(name: &str) -> String {
-    format!("Hello, {}! You've been greeted from Rust!", name)
-}
+mod commands;
+mod db;
+mod models;
+
+use std::sync::Mutex;
+
+use tauri::Manager;
+
+use commands::AppState;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![greet])
+        .plugin(tauri_plugin_dialog::init())
+        .setup(|app| {
+            app.manage(AppState {
+                db: Mutex::new(None),
+                data_root: Mutex::new(None),
+            });
+            // Restore a previously configured data root; otherwise the wizard runs.
+            if let Ok(config_dir) = app.path().app_config_dir() {
+                if let Some(root) = commands::read_pointer(&config_dir) {
+                    if let Err(e) = restore_data_root(app, &root) {
+                        eprintln!("data root restore skipped: {e}");
+                    }
+                }
+            }
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::init_data_root,
+            commands::get_data_root,
+            commands::create_book,
+            commands::list_books,
+            commands::delete_book,
+            commands::add_chapter,
+            commands::list_chapters,
+            commands::delete_chapter,
+            commands::add_page,
+            commands::list_pages,
+            commands::update_page_text,
+            commands::update_page_title,
+            commands::delete_page,
+            commands::get_words,
+            commands::save_page_audio,
+            commands::set_cover,
+            commands::download_model,
+            commands::model_exists,
+            commands::search_pages,
+            commands::save_progress,
+            commands::get_progress,
+            commands::get_settings,
+            commands::set_setting,
+        ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+/// Opens the DB from a stored pointer and wires state + asset scope.
+fn restore_data_root(app: &tauri::App, root: &std::path::Path) -> Result<(), String> {
+    let conn = db::open_db(&root.join("hale-story.db"))
+        .map_err(|e| format!("cannot open database at {}: {e}", root.display()))?;
+    app.asset_protocol_scope()
+        .allow_directory(root, true)
+        .map_err(|e| format!("cannot grant asset access: {e}"))?;
+    let state = app.state::<AppState>();
+    *state.db.lock().map_err(|e| e.to_string())? = Some(conn);
+    *state.data_root.lock().map_err(|e| e.to_string())? = Some(root.to_path_buf());
+    Ok(())
 }

@@ -1,0 +1,317 @@
+use rusqlite::{Connection, OptionalExtension, Result, params};
+use std::path::Path;
+
+use crate::models::{Book, Chapter, Page, Progress, SearchHit, Word};
+
+pub fn migrate(conn: &Connection) -> Result<()> {
+    conn.execute_batch(include_str!("../migrations/001_init.sql"))
+}
+
+pub fn open_db(path: &Path) -> Result<Connection> {
+    if let Some(parent) = path.parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent)?;
+        }
+    }
+    let conn = Connection::open(path)?;
+    conn.pragma_update(None, "foreign_keys", "ON")?;
+    migrate(&conn)?;
+    Ok(conn)
+}
+
+pub fn create_book(conn: &Connection, title: &str, author: &str, cover_path: Option<&str>) -> Result<i64> {
+    conn.execute(
+        "INSERT INTO books (title, author, cover_path) VALUES (?1, ?2, ?3)",
+        params![title, author, cover_path],
+    )?;
+    Ok(conn.last_insert_rowid())
+}
+
+pub fn list_books(conn: &Connection) -> Result<Vec<Book>> {
+    let mut stmt = conn.prepare("SELECT id, title, author, cover_path, created_at FROM books ORDER BY id")?;
+    let rows = stmt.query_map([], |r| {
+        Ok(Book {
+            id: r.get(0)?,
+            title: r.get(1)?,
+            author: r.get(2)?,
+            cover_path: r.get(3)?,
+            created_at: r.get(4)?,
+        })
+    })?;
+    rows.collect()
+}
+
+pub fn delete_book(conn: &Connection, id: i64) -> Result<usize> {
+    conn.execute("DELETE FROM books WHERE id = ?1", params![id])
+}
+
+pub fn add_chapter(conn: &Connection, book_id: i64, idx: i64, title: &str) -> Result<i64> {
+    conn.execute(
+        "INSERT INTO chapters (book_id, idx, title) VALUES (?1, ?2, ?3)",
+        params![book_id, idx, title],
+    )?;
+    Ok(conn.last_insert_rowid())
+}
+
+pub fn list_chapters(conn: &Connection, book_id: i64) -> Result<Vec<Chapter>> {
+    let mut stmt = conn.prepare(
+        "SELECT id, book_id, idx, title FROM chapters WHERE book_id = ?1 ORDER BY idx",
+    )?;
+    let rows = stmt.query_map(params![book_id], |r| {
+        Ok(Chapter {
+            id: r.get(0)?,
+            book_id: r.get(1)?,
+            idx: r.get(2)?,
+            title: r.get(3)?,
+        })
+    })?;
+    rows.collect()
+}
+
+pub fn delete_chapter(conn: &Connection, id: i64) -> Result<usize> {
+    conn.execute("DELETE FROM chapters WHERE id = ?1", params![id])
+}
+
+pub fn add_page(conn: &Connection, chapter_id: i64, idx: i64, title: &str, text: &str) -> Result<i64> {
+    conn.execute(
+        "INSERT INTO pages (chapter_id, idx, title, text) VALUES (?1, ?2, ?3, ?4)",
+        params![chapter_id, idx, title, text],
+    )?;
+    Ok(conn.last_insert_rowid())
+}
+
+pub fn list_pages(conn: &Connection, chapter_id: i64) -> Result<Vec<Page>> {
+    let mut stmt = conn.prepare(
+        "SELECT id, chapter_id, idx, title, text, audio_path, duration, status
+         FROM pages WHERE chapter_id = ?1 ORDER BY idx",
+    )?;
+    let rows = stmt.query_map(params![chapter_id], |r| {
+        Ok(Page {
+            id: r.get(0)?,
+            chapter_id: r.get(1)?,
+            idx: r.get(2)?,
+            title: r.get(3)?,
+            text: r.get(4)?,
+            audio_path: r.get(5)?,
+            duration: r.get(6)?,
+            status: r.get(7)?,
+        })
+    })?;
+    rows.collect()
+}
+
+pub fn update_page_text(conn: &Connection, id: i64, text: &str) -> Result<usize> {
+    conn.execute("UPDATE pages SET text = ?1 WHERE id = ?2", params![text, id])
+}
+
+pub fn update_page_title(conn: &Connection, id: i64, title: &str) -> Result<usize> {
+    conn.execute("UPDATE pages SET title = ?1 WHERE id = ?2", params![title, id])
+}
+
+pub fn delete_page(conn: &Connection, id: i64) -> Result<usize> {
+    conn.execute("DELETE FROM pages WHERE id = ?1", params![id])
+}
+
+pub fn get_words(conn: &Connection, page_id: i64) -> Result<Vec<Word>> {
+    let mut stmt = conn.prepare(
+        "SELECT id, page_id, idx, text, start, end, char_start, char_end
+         FROM words WHERE page_id = ?1 ORDER BY idx",
+    )?;
+    let rows = stmt.query_map(params![page_id], |r| {
+        Ok(Word {
+            id: r.get(0)?,
+            page_id: r.get(1)?,
+            idx: r.get(2)?,
+            text: r.get(3)?,
+            start: r.get(4)?,
+            end: r.get(5)?,
+            char_start: r.get(6)?,
+            char_end: r.get(7)?,
+        })
+    })?;
+    rows.collect()
+}
+
+pub fn save_progress(conn: &Connection, chapter_id: i64, page_id: i64, position: f64) -> Result<usize> {
+    conn.execute(
+        "INSERT INTO progress (chapter_id, page_id, position) VALUES (?1, ?2, ?3)
+         ON CONFLICT(chapter_id) DO UPDATE SET page_id = excluded.page_id,
+         position = excluded.position, updated_at = datetime('now')",
+        params![chapter_id, page_id, position],
+    )
+}
+
+pub fn get_progress(conn: &Connection, chapter_id: i64) -> Result<Option<Progress>> {
+    let mut stmt = conn.prepare(
+        "SELECT chapter_id, page_id, position, updated_at FROM progress WHERE chapter_id = ?1",
+    )?;
+    stmt.query_row(params![chapter_id], |r| {
+        Ok(Progress {
+            chapter_id: r.get(0)?,
+            page_id: r.get(1)?,
+            position: r.get(2)?,
+            updated_at: r.get(3)?,
+        })
+    })
+    .optional()
+}
+
+pub fn set_setting(conn: &Connection, key: &str, value: &str) -> Result<usize> {
+    conn.execute(
+        "INSERT INTO settings (key, value) VALUES (?1, ?2)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        params![key, value],
+    )
+}
+
+pub fn get_settings(conn: &Connection) -> Result<Vec<(String, String)>> {
+    let mut stmt = conn.prepare("SELECT key, value FROM settings ORDER BY key")?;
+    let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    rows.collect()
+}
+
+pub fn search_pages(conn: &Connection, query: &str) -> Result<Vec<SearchHit>> {
+    let mut stmt = conn.prepare(
+        "SELECT b.id, c.id, p.id, p.title,
+                snippet(pages_fts, 1, '<b>', '</b>', '...', 12) AS snip
+         FROM pages_fts f
+         JOIN pages p ON p.id = f.rowid
+         JOIN chapters c ON c.id = p.chapter_id
+         JOIN books b ON b.id = c.book_id
+         WHERE pages_fts MATCH ?1
+         ORDER BY rank",
+    )?;
+    let rows = stmt.query_map(params![query], |r| {
+        Ok(SearchHit {
+            book_id: r.get(0)?,
+            chapter_id: r.get(1)?,
+            page_id: r.get(2)?,
+            page_title: r.get(3)?,
+            snippet: r.get(4)?,
+        })
+    })?;
+    rows.collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    static SEQ: AtomicUsize = AtomicUsize::new(0);
+
+    fn test_db() -> Connection {
+        let n = SEQ.fetch_add(1, Ordering::SeqCst);
+        let path = std::env::temp_dir()
+            .join(format!("hst_core_test_{}_{}.db", std::process::id(), n));
+        let _ = std::fs::remove_file(&path);
+        open_db(&path).expect("open_db")
+    }
+
+    #[test]
+    fn migration_creates_all_tables() {
+        let conn = test_db();
+        let mut stmt = conn
+            .prepare("SELECT name FROM sqlite_master WHERE type IN ('table','trigger') ORDER BY name")
+            .unwrap();
+        let names: Vec<String> = stmt
+            .query_map([], |r| r.get::<_, String>(0))
+            .unwrap()
+            .collect::<Result<_>>()
+            .unwrap();
+        for expected in [
+            "books", "chapters", "pages", "words", "progress", "settings",
+            "pages_fts", "pages_fts_data", "pages_fts_idx", "pages_fts_config",
+            "pages_ai", "pages_ad", "pages_au",
+        ] {
+            assert!(names.contains(&expected.to_string()), "missing {expected}");
+        }
+    }
+
+    #[test]
+    fn create_book_chapter_page_list_ordered_idx() {
+        let conn = test_db();
+        let book = create_book(&conn, "Test Book", "Author", None).unwrap();
+        let ch = add_chapter(&conn, book, 1, "Chapter One").unwrap();
+        let p2 = add_page(&conn, ch, 1, "Page B", "second text").unwrap();
+        let p0 = add_page(&conn, ch, 0, "Page A", "first text").unwrap();
+        let pages = list_pages(&conn, ch).unwrap();
+        assert_eq!(pages.len(), 2);
+        assert_eq!(pages[0].id, p0);
+        assert_eq!(pages[1].id, p2);
+        assert_eq!(pages[0].idx, 0);
+        assert_eq!(list_chapters(&conn, book).unwrap()[0].title, "Chapter One");
+        assert_eq!(list_books(&conn).unwrap()[0].title, "Test Book");
+    }
+
+    #[test]
+    fn update_page_text_and_get_words_roundtrip() {
+        let conn = test_db();
+        let book = create_book(&conn, "B", "", None).unwrap();
+        let ch = add_chapter(&conn, book, 0, "C").unwrap();
+        let page = add_page(&conn, ch, 0, "Page", "old text").unwrap();
+        update_page_text(&conn, page, "new text entirely").unwrap();
+        assert_eq!(list_pages(&conn, ch).unwrap()[0].text, "new text entirely");
+        conn.execute(
+            "INSERT INTO words (page_id, idx, text, start, end, char_start, char_end)
+             VALUES (?1, 0, 'new', 0.0, 0.4, 0, 3),
+                    (?1, 1, 'text', 0.4, 0.8, 4, 8)",
+            params![page],
+        )
+        .unwrap();
+        let words = get_words(&conn, page).unwrap();
+        assert_eq!(words.len(), 2);
+        assert_eq!(words[1].text, "text");
+        assert_eq!(words[1].char_end, 8);
+    }
+
+    #[test]
+    fn delete_chapter_cascades_pages() {
+        let conn = test_db();
+        let book = create_book(&conn, "B", "", None).unwrap();
+        let ch = add_chapter(&conn, book, 0, "C").unwrap();
+        let page = add_page(&conn, ch, 0, "Page", "body").unwrap();
+        delete_chapter(&conn, ch).unwrap();
+        let n: i64 = conn
+            .query_row("SELECT COUNT(*) FROM pages WHERE id = ?1", params![page], |r| r.get(0))
+            .unwrap();
+        assert_eq!(n, 0);
+    }
+
+    #[test]
+    fn search_pages_finds_unique_phrase() {
+        let conn = test_db();
+        let book = create_book(&conn, "B", "", None).unwrap();
+        let ch = add_chapter(&conn, book, 0, "C").unwrap();
+        let page = add_page(&conn, ch, 0, "Page", "the quixotic lantern hummed quietly").unwrap();
+        add_page(&conn, ch, 1, "Other", "nothing special here").unwrap();
+        let hits = search_pages(&conn, "quixotic lantern").unwrap();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].page_id, page);
+        assert_eq!(hits[0].book_id, book);
+        assert_eq!(hits[0].chapter_id, ch);
+        assert!(hits[0].snippet.contains("quixotic"));
+        assert!(search_pages(&conn, "zzzznotfound").unwrap().is_empty());
+    }
+
+    #[test]
+    fn progress_settings_upsert_roundtrip() {
+        let conn = test_db();
+        let book = create_book(&conn, "B", "", None).unwrap();
+        let ch = add_chapter(&conn, book, 0, "C").unwrap();
+        let page = add_page(&conn, ch, 0, "Page", "t").unwrap();
+        save_progress(&conn, ch, page, 3.5).unwrap();
+        save_progress(&conn, ch, page, 9.0).unwrap();
+        let p = get_progress(&conn, ch).unwrap().unwrap();
+        assert_eq!(p.page_id, page);
+        assert_eq!(p.position, 9.0);
+        assert!(get_progress(&conn, 999).unwrap().is_none());
+        set_setting(&conn, "voice", "af_heart").unwrap();
+        set_setting(&conn, "voice", "af_nova").unwrap();
+        set_setting(&conn, "speed", "1.0").unwrap();
+        assert_eq!(get_settings(&conn).unwrap(), vec![
+            ("speed".to_string(), "1.0".to_string()),
+            ("voice".to_string(), "af_nova".to_string()),
+        ]);
+    }
+}
