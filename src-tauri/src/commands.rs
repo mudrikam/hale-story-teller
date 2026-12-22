@@ -319,12 +319,11 @@ pub fn model_exists(state: State<AppState>) -> Result<bool, String> {
     model_exists_impl(&state)
 }
 
-/// Streaming download with progress events. Writes to <dest>.part, renames on success.
+/// Streaming download with progress callbacks. Writes to <dest>.part, renames on success.
 fn stream_download(
-    app: &AppHandle,
+    mut on_progress: impl FnMut(u64, Option<u64>),
     url: &str,
     dest: &Path,
-    event_name: &str,
 ) -> Result<(), String> {
     let response = ureq::get(url)
         .call()
@@ -359,10 +358,7 @@ fn stream_download(
         std::io::Write::write_all(&mut file, &buf[..n])
             .map_err(|e| format!("cannot write download: {e}"))?;
         downloaded += n as u64;
-        let _ = app.emit(
-            event_name,
-            json!({ "name": dest.file_name().and_then(|f| f.to_str()).unwrap_or(""), "downloaded": downloaded, "total": total }),
-        );
+        on_progress(downloaded, total);
     }
     drop(file);
     if downloaded == 0 {
@@ -389,7 +385,16 @@ pub fn download_model(app: AppHandle, state: State<AppState>, url: String) -> Re
     let engine = engine_dir(&state)?;
     let contract_file = engine.join("kokoro-v1_0.onnx");
     let url = if url.trim().is_empty() { ENGINE_MODEL_URL_DEFAULT.to_string() } else { url };
-    stream_download(&app, &url, &contract_file, "model-download")?;
+    stream_download(
+        |downloaded, total| {
+            let _ = app.emit(
+                "model-download",
+                json!({ "name": "kokoro-v1_0.onnx", "downloaded": downloaded, "total": total }),
+            );
+        },
+        &url,
+        &contract_file,
+    )?;
 
     // transformers.js layout the engine loads from: <engine>/<model_id>/onnx/model.onnx
     let layout = layout_dir(&state)?;
@@ -401,7 +406,7 @@ pub fn download_model(app: AppHandle, state: State<AppState>, url: String) -> Re
 
     for (name, file_url) in ENGINE_SMALL_FILES {
         let dest = layout.join(name);
-        stream_download(&app, file_url, &dest, "model-download")?;
+        stream_download(|_, _| {}, file_url, &dest)?;
     }
     Ok(contract_file.to_string_lossy().into_owned())
 }
@@ -494,5 +499,26 @@ mod tests {
         }
         std::fs::write(layout.join("onnx/model.onnx"), b"onnx").unwrap();
         assert!(model_exists_impl(&state).unwrap());
+    }
+
+    #[test]
+    #[ignore = "hits the network; run with: cargo test -- --ignored"]
+    fn stream_download_live_fetches_small_file() {
+        let root = temp_dir("live_dl");
+        let dest = root.join("config.json");
+        let mut last = (0u64, None::<u64>);
+        stream_download(
+            |d, t| last = (d, t),
+            ENGINE_SMALL_FILES[0].1,
+            &dest,
+        )
+        .unwrap();
+        assert!(dest.is_file());
+        assert!(std::fs::metadata(&dest).unwrap().len() > 40);
+        assert!(last.0 > 40);
+        assert_eq!(last.0, last.1.unwrap_or(last.0));
+        // Valid JSON.
+        let text = std::fs::read_to_string(&dest).unwrap();
+        assert!(text.trim_start().starts_with('{'));
     }
 }
