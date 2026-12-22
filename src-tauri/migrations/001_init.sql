@@ -35,13 +35,13 @@ CREATE VIRTUAL TABLE IF NOT EXISTS pages_fts USING fts5(
   title, text, content='pages', content_rowid='id',
   tokenize='unicode61 remove_diacritics 2');
 
-CREATE TRIGGER pages_ai AFTER INSERT ON pages BEGIN
+CREATE TRIGGER IF NOT EXISTS pages_ai AFTER INSERT ON pages BEGIN
   INSERT INTO pages_fts(rowid, title, text) VALUES (new.id, new.title, new.text);
 END;
-CREATE TRIGGER pages_ad AFTER DELETE ON pages BEGIN
+CREATE TRIGGER IF NOT EXISTS pages_ad AFTER DELETE ON pages BEGIN
   INSERT INTO pages_fts(pages_fts, rowid, title, text) VALUES ('delete', old.id, old.title, old.text);
 END;
-CREATE TRIGGER pages_au AFTER UPDATE ON pages BEGIN
+CREATE TRIGGER IF NOT EXISTS pages_au AFTER UPDATE ON pages BEGIN
   INSERT INTO pages_fts(pages_fts, rowid, title, text) VALUES ('delete', old.id, old.title, old.text);
   INSERT INTO pages_fts(rowid, title, text) VALUES (new.id, new.title, new.text);
 END;

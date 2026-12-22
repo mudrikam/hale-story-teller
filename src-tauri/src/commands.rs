@@ -14,9 +14,12 @@ pub const DATA_ROOT_ERR: &str =
     "Data folder is not configured. Complete the setup wizard first.";
 
 const ENGINE_MODEL_ID_DIR: &str = "hexgrad/Kokoro-82M";
+/// Official ONNX export of Kokoro v1.0 (fp32) - the source the wizard model URL points to.
+/// hexgrad/Kokoro-82M hosts only .pth weights; the ONNX lives in the onnx-community export.
+const ENGINE_MODEL_URL_DEFAULT: &str =
+    "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/main/onnx/model.onnx";
 /// Small config/tokenizer files required by transformers.js next to the model.
-/// Sourced from the official ONNX export repo (same weights as hexgrad/Kokoro-82M onnx).
-const ENGINE_SMALL_FILES: [(&str, &str); 4] = [
+const ENGINE_SMALL_FILES: [(&str, &str); 3] = [
     (
         "config.json",
         "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/main/config.json",
@@ -28,10 +31,6 @@ const ENGINE_SMALL_FILES: [(&str, &str); 4] = [
     (
         "tokenizer_config.json",
         "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/main/tokenizer_config.json",
-    ),
-    (
-        "special_tokens_map.json",
-        "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/main/special_tokens_map.json",
     ),
 ];
 
@@ -389,6 +388,7 @@ fn stream_download(
 pub fn download_model(app: AppHandle, state: State<AppState>, url: String) -> Result<String, String> {
     let engine = engine_dir(&state)?;
     let contract_file = engine.join("kokoro-v1_0.onnx");
+    let url = if url.trim().is_empty() { ENGINE_MODEL_URL_DEFAULT.to_string() } else { url };
     stream_download(&app, &url, &contract_file, "model-download")?;
 
     // transformers.js layout the engine loads from: <engine>/<model_id>/onnx/model.onnx

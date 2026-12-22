@@ -1,0 +1,94 @@
+// Typed wrappers for the Tauri IPC contract. Command names are exact; argument
+// keys are camelCase per the Tauri 2 default (Rust params are snake_case).
+import { invoke } from "@tauri-apps/api/core";
+
+export interface Book {
+  id: number;
+  title: string;
+  author: string;
+  cover_path: string | null;
+  created_at: string;
+}
+
+export interface Chapter {
+  id: number;
+  book_id: number;
+  idx: number;
+  title: string;
+}
+
+export interface Page {
+  id: number;
+  chapter_id: number;
+  idx: number;
+  title: string;
+  text: string;
+  audio_path: string | null;
+  duration: number;
+  status: string; // "draft" | "ready" (DB); "generating"/"error" are frontend-only
+}
+
+/** One sentence unit: absolute audio offsets in seconds + char offsets into the page text. */
+export interface Word {
+  id?: number;
+  page_id?: number;
+  idx: number;
+  text: string;
+  start: number;
+  end: number;
+  char_start: number;
+  char_end: number;
+}
+
+export interface Progress {
+  chapter_id: number;
+  page_id: number;
+  position: number;
+  updated_at: string;
+}
+
+export interface SearchHit {
+  book_id: number;
+  chapter_id: number;
+  page_id: number;
+  page_title: string;
+  snippet: string;
+}
+
+export interface Settings {
+  voice: string;
+  speed: number;
+}
+
+function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+  return invoke<T>(cmd, args);
+}
+
+export const api = {
+  initDataRoot: (path: string) => call<void>("init_data_root", { path }),
+  getDataRoot: () => call<string>("get_data_root"),
+  createBook: (title: string, author: string) => call<number>("create_book", { title, author }),
+  listBooks: () => call<Book[]>("list_books"),
+  deleteBook: (id: number) => call<void>("delete_book", { id }),
+  addChapter: (bookId: number, title: string) => call<number>("add_chapter", { bookId, title }),
+  listChapters: (bookId: number) => call<Chapter[]>("list_chapters", { bookId }),
+  deleteChapter: (id: number) => call<void>("delete_chapter", { id }),
+  addPage: (chapterId: number, title: string, text: string) =>
+    call<number>("add_page", { chapterId, title, text }),
+  listPages: (chapterId: number) => call<Page[]>("list_pages", { chapterId }),
+  updatePageText: (id: number, text: string) => call<void>("update_page_text", { id, text }),
+  updatePageTitle: (id: number, title: string) => call<void>("update_page_title", { id, title }),
+  deletePage: (id: number) => call<void>("delete_page", { id }),
+  getWords: (pageId: number) => call<Word[]>("get_words", { pageId }),
+  savePageAudio: (bookId: number, pageId: number, bytesBase64: string) =>
+    call<string>("save_page_audio", { bookId, pageId, bytesBase64 }),
+  setCover: (bookId: number, srcPath: string) => call<string>("set_cover", { bookId, srcPath }),
+  downloadModel: (url: string) => call<string>("download_model", { url }),
+  modelExists: () => call<boolean>("model_exists"),
+  searchPages: (query: string) => call<SearchHit[]>("search_pages", { query }),
+  saveProgress: (chapterId: number, pageId: number, position: number) =>
+    call<void>("save_progress", { chapterId, pageId, position }),
+  getProgress: (chapterId: number) => call<Progress | null>("get_progress", { chapterId }),
+  getSettings: () => call<[string, string][]>("get_settings"),
+  setSetting: (key: string, value: string) => call<void>("set_setting", { key, value }),
+};
