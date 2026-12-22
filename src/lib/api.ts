@@ -73,6 +73,8 @@ export const api = {
   addChapter: (bookId: number, title: string) => call<number>("add_chapter", { bookId, title }),
   listChapters: (bookId: number) => call<Chapter[]>("list_chapters", { bookId }),
   deleteChapter: (id: number) => call<void>("delete_chapter", { id }),
+  updateBookTitle: (id: number, title: string) => call<void>("update_book_title", { id, title }),
+  updateChapterTitle: (id: number, title: string) => call<void>("update_chapter_title", { id, title }),
   addPage: (chapterId: number, title: string, text: string) =>
     call<number>("add_page", { chapterId, title, text }),
   listPages: (chapterId: number) => call<Page[]>("list_pages", { chapterId }),

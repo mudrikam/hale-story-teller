@@ -68,6 +68,33 @@ pub fn list_chapters(conn: &Connection, book_id: i64) -> Result<Vec<Chapter>> {
     rows.collect()
 }
 
+fn validate_title(title: &str) -> Result<()> {
+    if title.trim().is_empty() {
+        return Err(rusqlite::Error::InvalidParameterName(
+            "title must not be empty".into(),
+        ));
+    }
+    Ok(())
+}
+
+/// Fail-fast rename: rejects empty/whitespace-only titles, stores the trimmed value.
+pub fn update_book_title(conn: &Connection, id: i64, title: &str) -> Result<usize> {
+    validate_title(title)?;
+    conn.execute(
+        "UPDATE books SET title = ?1 WHERE id = ?2",
+        params![title.trim(), id],
+    )
+}
+
+/// Fail-fast rename: rejects empty/whitespace-only titles, stores the trimmed value.
+pub fn update_chapter_title(conn: &Connection, id: i64, title: &str) -> Result<usize> {
+    validate_title(title)?;
+    conn.execute(
+        "UPDATE chapters SET title = ?1 WHERE id = ?2",
+        params![title.trim(), id],
+    )
+}
+
 pub fn delete_chapter(conn: &Connection, id: i64) -> Result<usize> {
     conn.execute("DELETE FROM chapters WHERE id = ?1", params![id])
 }
@@ -263,6 +290,25 @@ mod tests {
         assert_eq!(words.len(), 2);
         assert_eq!(words[1].text, "text");
         assert_eq!(words[1].char_end, 8);
+    }
+
+    #[test]
+    fn rename_book_and_chapter_roundtrip() {
+        let conn = test_db();
+        let book = create_book(&conn, "Old Book", "A", None).unwrap();
+        let ch = add_chapter(&conn, book, 0, "Old Chapter").unwrap();
+        update_book_title(&conn, book, "New Book").unwrap();
+        update_chapter_title(&conn, ch, "New Chapter").unwrap();
+        assert_eq!(list_books(&conn).unwrap()[0].title, "New Book");
+        assert_eq!(list_chapters(&conn, book).unwrap()[0].title, "New Chapter");
+        // Fail-fast: empty or whitespace-only titles are rejected, old value survives.
+        assert!(update_book_title(&conn, book, "   ").is_err());
+        assert!(update_chapter_title(&conn, ch, "").is_err());
+        assert_eq!(list_books(&conn).unwrap()[0].title, "New Book");
+        assert_eq!(list_chapters(&conn, book).unwrap()[0].title, "New Chapter");
+        // Whitespace is trimmed on save.
+        update_book_title(&conn, book, "  Trimmed  ").unwrap();
+        assert_eq!(list_books(&conn).unwrap()[0].title, "Trimmed");
     }
 
     #[test]

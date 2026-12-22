@@ -157,6 +157,16 @@ pub fn list_chapters(state: State<AppState>, book_id: i64) -> Result<Vec<Chapter
 }
 
 #[tauri::command]
+pub fn update_book_title(state: State<AppState>, id: i64, title: String) -> Result<(), String> {
+    with_db(&state, |c| db::update_book_title(c, id, &title)).map(|_| ())
+}
+
+#[tauri::command]
+pub fn update_chapter_title(state: State<AppState>, id: i64, title: String) -> Result<(), String> {
+    with_db(&state, |c| db::update_chapter_title(c, id, &title)).map(|_| ())
+}
+
+#[tauri::command]
 pub fn delete_chapter(state: State<AppState>, id: i64) -> Result<(), String> {
     with_db(&state, |c| db::delete_chapter(c, id)).map(|_| ())
 }

@@ -36,6 +36,8 @@ interface LibraryContextValue {
   createBook: (title: string, author: string) => Promise<Book>;
   deleteBook: (id: number) => Promise<void>;
   addChapter: (bookId: number, title: string) => Promise<Chapter>;
+  updateBookTitle: (id: number, title: string) => Promise<void>;
+  updateChapterTitle: (id: number, title: string) => Promise<void>;
   deleteChapter: (id: number) => Promise<void>;
   addPage: (chapterId: number, title?: string, text?: string) => Promise<Page>;
   deletePage: (id: number) => Promise<void>;
@@ -157,6 +159,16 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     [reload],
   );
 
+  const updateBookTitle = useCallback(async (id: number, title: string) => {
+    await api.updateBookTitle(id, title);
+    setBooks((prev) => prev.map((b) => (b.id === id ? { ...b, title } : b)));
+  }, []);
+
+  const updateChapterTitle = useCallback(async (id: number, title: string) => {
+    await api.updateChapterTitle(id, title);
+    setChapters((prev) => prev.map((c) => (c.id === id ? { ...c, title } : c)));
+  }, []);
+
   const deleteChapter = useCallback(
     async (id: number) => {
       await api.deleteChapter(id);
@@ -247,6 +259,8 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
         createBook,
         deleteBook,
         addChapter,
+        updateBookTitle,
+        updateChapterTitle,
         deleteChapter,
         addPage,
         deletePage,
