@@ -1,0 +1,270 @@
+// Real data layer: React context over the Tauri IPC api (replaces the old mock store).
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import {
+  api,
+  type Book,
+  type Chapter,
+  type Page,
+  type SearchHit,
+  type Settings,
+  type Word,
+} from "./api";
+import { DEFAULT_SETTINGS } from "./story";
+import { resetTts } from "./ttsEngine";
+
+export type BootStatus = "loading" | "unconfigured" | "ready" | "error";
+
+interface LibraryContextValue {
+  status: BootStatus;
+  bootError: string | null;
+  modelReady: boolean;
+  dataRoot: string | null;
+  books: Book[];
+  chapters: Chapter[];
+  pages: Page[];
+  settings: Settings;
+  refresh: () => Promise<void>;
+  completeSetup: (dataRoot: string) => Promise<void>;
+  createBook: (title: string, author: string) => Promise<Book>;
+  deleteBook: (id: number) => Promise<void>;
+  addChapter: (bookId: number, title: string) => Promise<Chapter>;
+  deleteChapter: (id: number) => Promise<void>;
+  addPage: (chapterId: number, title?: string, text?: string) => Promise<Page>;
+  deletePage: (id: number) => Promise<void>;
+  updatePageText: (id: number, text: string) => Promise<void>;
+  updatePageTitle: (id: number, title: string) => Promise<void>;
+  setCover: (bookId: number, srcPath: string) => Promise<void>;
+  setSetting: (key: string, value: string) => Promise<void>;
+  getWords: (pageId: number) => Promise<Word[]>;
+  searchPages: (query: string) => Promise<SearchHit[]>;
+}
+
+const LibraryContext = createContext<LibraryContextValue | null>(null);
+
+// Sentence units are immutable per page render, so cache them per session.
+const wordsCache = new Map<number, Word[]>();
+
+export function LibraryProvider({ children }: { children: ReactNode }) {
+  const [status, setStatus] = useState<BootStatus>("loading");
+  const [bootError, setBootError] = useState<string | null>(null);
+  const [modelReady, setModelReady] = useState(false);
+  const [dataRoot, setDataRoot] = useState<string | null>(null);
+  const [books, setBooks] = useState<Book[]>([]);
+  const [chapters, setChapters] = useState<Chapter[]>([]);
+  const [pages, setPages] = useState<Page[]>([]);
+  const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
+  const mounted = useRef(true);
+
+  const reload = useCallback(async () => {
+    const bookList = await api.listBooks();
+    const chapterLists = await Promise.all(bookList.map((b) => api.listChapters(b.id)));
+    const chapterList = chapterLists.flat();
+    const pageLists = await Promise.all(chapterList.map((c) => api.listPages(c.id)));
+    if (!mounted.current) return { books: bookList, chapters: chapterList, pages: pageLists.flat() };
+    setBooks(bookList);
+    setChapters(chapterList);
+    setPages(pageLists.flat());
+    return { books: bookList, chapters: chapterList, pages: pageLists.flat() };
+  }, []);
+
+  const loadSettings = useCallback(async () => {
+    const rows = await api.getSettings();
+    const map = new Map(rows);
+    const next: Settings = {
+      voice: map.get("voice") ?? DEFAULT_SETTINGS.voice,
+      speed: Number(map.get("speed") ?? DEFAULT_SETTINGS.speed) || DEFAULT_SETTINGS.speed,
+    };
+    setSettings(next);
+    return next;
+  }, []);
+
+  const boot = useCallback(async () => {
+    setStatus("loading");
+    try {
+      const root = await api.getDataRoot();
+      const ready = await api.modelExists();
+      if (!mounted.current) return;
+      setDataRoot(root);
+      setModelReady(ready);
+      await Promise.all([reload(), loadSettings()]);
+      setStatus("ready");
+    } catch (err) {
+      if (!mounted.current) return;
+      // Fail-fast: no data root configured (or IPC dead) -> setup wizard shows the reason.
+      setBootError(err instanceof Error ? err.message : String(err));
+      setStatus("unconfigured");
+    }
+  }, [loadSettings, reload]);
+
+  useEffect(() => {
+    mounted.current = true;
+    boot();
+    return () => {
+      mounted.current = false;
+    };
+  }, [boot]);
+
+  const completeSetup = useCallback(
+    async (root: string) => {
+      resetTts();
+      setDataRoot(root);
+      setModelReady(await api.modelExists());
+      await Promise.all([reload(), loadSettings()]);
+      setStatus("ready");
+    },
+    [loadSettings, reload],
+  );
+
+  const refresh = useCallback(async () => {
+    await Promise.all([reload(), loadSettings()]);
+  }, [loadSettings, reload]);
+
+  const createBook = useCallback(
+    async (title: string, author: string) => {
+      const id = await api.createBook(title, author);
+      const { books: fresh } = await reload();
+      const book = fresh.find((b) => b.id === id);
+      if (!book) throw new Error(`create_book: book ${id} missing after refresh`);
+      return book;
+    },
+    [reload],
+  );
+
+  const deleteBook = useCallback(
+    async (id: number) => {
+      await api.deleteBook(id);
+      await reload();
+    },
+    [reload],
+  );
+
+  const addChapter = useCallback(
+    async (bookId: number, title: string) => {
+      const id = await api.addChapter(bookId, title);
+      const { chapters: fresh } = await reload();
+      const chapter = fresh.find((c) => c.id === id);
+      if (!chapter) throw new Error(`add_chapter: chapter ${id} missing after refresh`);
+      return chapter;
+    },
+    [reload],
+  );
+
+  const deleteChapter = useCallback(
+    async (id: number) => {
+      await api.deleteChapter(id);
+      await reload();
+    },
+    [reload],
+  );
+
+  const addPage = useCallback(
+    async (chapterId: number, title?: string, text = "") => {
+      const count = pages.filter((p) => p.chapter_id === chapterId).length;
+      const id = await api.addPage(chapterId, title ?? `Page ${count + 1}`, text);
+      const { pages: fresh } = await reload();
+      const page = fresh.find((p) => p.id === id);
+      if (!page) throw new Error(`add_page: page ${id} missing after refresh`);
+      return page;
+    },
+    [pages, reload],
+  );
+
+  const deletePage = useCallback(
+    async (id: number) => {
+      await api.deletePage(id);
+      wordsCache.delete(id);
+      await reload();
+    },
+    [reload],
+  );
+
+  const updatePageText = useCallback(async (id: number, text: string) => {
+    await api.updatePageText(id, text);
+    setPages((prev) => prev.map((p) => (p.id === id ? { ...p, text } : p)));
+  }, []);
+
+  const updatePageTitle = useCallback(async (id: number, title: string) => {
+    await api.updatePageTitle(id, title);
+    setPages((prev) => prev.map((p) => (p.id === id ? { ...p, title } : p)));
+  }, []);
+
+  const setCover = useCallback(
+    async (bookId: number, srcPath: string) => {
+      await api.setCover(bookId, srcPath);
+      await reload();
+    },
+    [reload],
+  );
+
+  const setSetting = useCallback(
+    async (key: string, value: string) => {
+      await api.setSetting(key, value);
+      await loadSettings();
+    },
+    [loadSettings],
+  );
+
+  const getWords = useCallback(async (pageId: number) => {
+    const cached = wordsCache.get(pageId);
+    if (cached) return cached;
+    const fromDb = await api.getWords(pageId);
+    if (fromDb.length > 0) {
+      wordsCache.set(pageId, fromDb);
+      return fromDb;
+    }
+    // Contract gap: units were persisted under settings "words:<pageId>".
+    const rows = await api.getSettings();
+    const raw = new Map(rows).get(`words:${pageId}`);
+    if (!raw) return [];
+    const words = JSON.parse(raw) as Word[];
+    wordsCache.set(pageId, words);
+    return words;
+  }, []);
+
+  const searchPages = useCallback((query: string) => api.searchPages(query), []);
+
+  return (
+    <LibraryContext.Provider
+      value={{
+        status,
+        bootError,
+        modelReady,
+        dataRoot,
+        books,
+        chapters,
+        pages,
+        settings,
+        refresh,
+        completeSetup,
+        createBook,
+        deleteBook,
+        addChapter,
+        deleteChapter,
+        addPage,
+        deletePage,
+        updatePageText,
+        updatePageTitle,
+        setCover,
+        setSetting,
+        getWords,
+        searchPages,
+      }}
+    >
+      {children}
+    </LibraryContext.Provider>
+  );
+}
+
+export function useLibrary(): LibraryContextValue {
+  const ctx = useContext(LibraryContext);
+  if (!ctx) throw new Error("useLibrary must be used within LibraryProvider");
+  return ctx;
+}

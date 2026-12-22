@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState } from "react";
 
 type Theme = "light" | "dark" | "system";
+export type { Theme };
 
 const STORAGE_KEY = "hst-theme";
 

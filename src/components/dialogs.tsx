@@ -1,0 +1,234 @@
+import { useEffect, useState } from "react"
+import { Button } from "@/components/ui/button"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input"
+
+export function NewBookDialog({
+  open,
+  onOpenChange,
+  onCreate,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  onCreate: (title: string, author: string) => void
+}) {
+  const [title, setTitle] = useState("")
+  const [author, setAuthor] = useState("")
+
+  useEffect(() => {
+    if (open) {
+      setTitle("")
+      setAuthor("")
+    }
+  }, [open])
+
+  const create = () => {
+    if (!title.trim()) return
+    onCreate(title, author)
+    onOpenChange(false)
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-sm">
+        <DialogHeader>
+          <DialogTitle>New Book</DialogTitle>
+          <DialogDescription>Add a book to your library.</DialogDescription>
+        </DialogHeader>
+        <div className="space-y-3">
+          <Input
+            autoFocus
+            placeholder="Title"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && create()}
+          />
+          <Input
+            placeholder="Author"
+            value={author}
+            onChange={(e) => setAuthor(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && create()}
+          />
+        </div>
+        <DialogFooter>
+          <Button variant="outline" className="rounded-full" onClick={() => onOpenChange(false)}>
+            Cancel
+          </Button>
+          <Button className="rounded-full" disabled={!title.trim()} onClick={create}>
+            Create
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+export function EditNodeDialog({
+  kind,
+  title,
+  open,
+  canRename = true,
+  onOpenChange,
+  onSave,
+  onDelete,
+}: {
+  kind: "book" | "chapter" | "page"
+  title: string
+  open: boolean
+  /** false = rename is not supported by the API for this node type; delete only. */
+  canRename?: boolean
+  onOpenChange: (open: boolean) => void
+  onSave: (newTitle: string) => void
+  onDelete: () => void
+}) {
+  const [value, setValue] = useState(title)
+  const [confirming, setConfirming] = useState(false)
+
+  useEffect(() => {
+    if (open) {
+      setValue(title)
+      setConfirming(!canRename)
+    }
+  }, [open, title, canRename])
+
+  const save = () => {
+    if (!value.trim()) return
+    onSave(value.trim())
+    onOpenChange(false)
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-sm">
+        {confirming ? (
+          <>
+            <DialogHeader>
+              <DialogTitle>Delete {kind}?</DialogTitle>
+              <DialogDescription>
+                This will permanently remove this {kind}. This action cannot be undone.
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button variant="outline" className="rounded-full" onClick={() => setConfirming(false)}>
+                Cancel
+              </Button>
+              <Button
+                variant="destructive"
+                className="rounded-full"
+                onClick={() => {
+                  onDelete()
+                  onOpenChange(false)
+                }}
+              >
+                Delete
+              </Button>
+            </DialogFooter>
+          </>
+        ) : (
+          <>
+            <DialogHeader>
+              <DialogTitle>Rename {kind}</DialogTitle>
+              <DialogDescription>Update the name of this {kind}.</DialogDescription>
+            </DialogHeader>
+            <Input
+              autoFocus
+              value={value}
+              onChange={(e) => setValue(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && save()}
+            />
+            <DialogFooter>
+              <Button
+                variant="destructive"
+                className="mr-auto rounded-full"
+                onClick={() => setConfirming(true)}
+              >
+                Delete
+              </Button>
+              <Button variant="outline" className="rounded-full" onClick={() => onOpenChange(false)}>
+                Cancel
+              </Button>
+              <Button className="rounded-full" disabled={!value.trim()} onClick={save}>
+                Save
+              </Button>
+            </DialogFooter>
+          </>
+        )}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+export function ConfirmDialog({
+  title,
+  description,
+  open,
+  onOpenChange,
+  onConfirm,
+}: {
+  title: string
+  description: string
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  onConfirm: () => void
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-sm">
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>{description}</DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button variant="outline" className="rounded-full" onClick={() => onOpenChange(false)}>
+            Cancel
+          </Button>
+          <Button
+            variant="destructive"
+            className="rounded-full"
+            onClick={() => {
+              onConfirm()
+              onOpenChange(false)
+            }}
+          >
+            Delete
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+/** Fail-fast error surface: the raw message from the backend, no fallback wording. */
+export function ErrorDialog({
+  error,
+  onOpenChange,
+}: {
+  error: string | null
+  onOpenChange: (open: boolean) => void
+}) {
+  return (
+    <Dialog open={!!error} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Something went wrong</DialogTitle>
+          <DialogDescription>The operation failed with this error.</DialogDescription>
+        </DialogHeader>
+        <pre className="max-h-48 overflow-auto rounded-md bg-muted p-3 text-xs break-words whitespace-pre-wrap">
+          {error}
+        </pre>
+        <DialogFooter>
+          <Button className="rounded-full" onClick={() => onOpenChange(false)}>
+            Close
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}

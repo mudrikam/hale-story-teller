@@ -1,0 +1,148 @@
+import { useState } from "react"
+import { FolderOpen } from "lucide-react"
+import { openPath } from "@tauri-apps/plugin-opener"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Slider } from "@/components/ui/slider"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { ErrorDialog } from "@/components/dialogs"
+import { useLibrary } from "@/lib/store"
+import { useTheme, type Theme } from "@/lib/theme"
+import { VOICES } from "@/lib/story"
+
+const THEMES: { value: Theme; label: string }[] = [
+  { value: "light", label: "Light" },
+  { value: "dark", label: "Dark" },
+  { value: "system", label: "System" },
+]
+
+export function SettingsView() {
+  const { settings, setSetting, dataRoot, modelReady } = useLibrary()
+  const { theme, setTheme } = useTheme()
+  const [error, setError] = useState<string | null>(null)
+
+  const run = (fn: () => Promise<unknown>) => {
+    fn().catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)))
+  }
+
+  return (
+    <div className="h-full overflow-y-auto">
+      <div className="mx-auto max-w-2xl p-8">
+        <h2 className="mb-4 text-xl font-semibold">Settings</h2>
+        <div className="space-y-4">
+          <Card>
+            <CardHeader>
+              <CardTitle>Narration</CardTitle>
+              <CardDescription>Voice and pacing used when generating audio.</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-6">
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <div className="text-sm font-medium">Voice</div>
+                  <div className="text-xs text-muted-foreground">Narrator voice model</div>
+                </div>
+                <Select
+                  value={settings.voice}
+                  onValueChange={(v) => run(() => setSetting("voice", v))}
+                >
+                  <SelectTrigger className="w-44 rounded-full">
+                    <SelectValue placeholder="Select voice" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {VOICES.map((v) => (
+                      <SelectItem key={v} value={v}>
+                        {v}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <div className="text-sm font-medium">Speed</div>
+                  <div className="text-xs text-muted-foreground">Generation and playback rate</div>
+                </div>
+                <div className="flex w-56 items-center gap-3">
+                  <Slider
+                    min={0.5}
+                    max={2}
+                    step={0.05}
+                    value={[settings.speed]}
+                    onValueChange={([v]) => run(() => setSetting("speed", String(v)))}
+                  />
+                  <span className="w-12 text-right text-xs tabular-nums text-muted-foreground">
+                    {settings.speed.toFixed(2)}x
+                  </span>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Appearance</CardTitle>
+              <CardDescription>Choose how the app looks on this device.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <div className="text-sm font-medium">Theme</div>
+                  <div className="text-xs text-muted-foreground">
+                    Light, dark, or follow the system
+                  </div>
+                </div>
+                <Select value={theme} onValueChange={(t) => setTheme(t as Theme)}>
+                  <SelectTrigger className="w-36 rounded-full">
+                    <SelectValue placeholder="Select theme" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {THEMES.map((t) => (
+                      <SelectItem key={t.value} value={t.value}>
+                        {t.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Data</CardTitle>
+              <CardDescription>Where your library, audio and the TTS model live.</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="flex items-center justify-between gap-4">
+                <div className="min-w-0">
+                  <div className="text-sm font-medium">Data folder</div>
+                  <div className="truncate text-xs text-muted-foreground">
+                    {dataRoot ?? "Not configured"}
+                  </div>
+                </div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="shrink-0 rounded-full"
+                  disabled={!dataRoot}
+                  onClick={() => run(() => openPath(dataRoot as string))}
+                >
+                  <FolderOpen /> Open data folder
+                </Button>
+              </div>
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <div className="text-sm font-medium">Kokoro model</div>
+                  <div className="text-xs text-muted-foreground">
+                    {modelReady ? "Downloaded and ready (WebGPU)" : "Not downloaded yet"}
+                  </div>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+      <ErrorDialog error={error} onOpenChange={(o) => !o && setError(null)} />
+    </div>
+  )
+}
