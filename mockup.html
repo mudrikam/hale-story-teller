@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hale Story Teller - Mockup</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Luxurious+Roman&display=swap');
+  :root {
+    --bg: #ffffff; --fg: #09090b; --muted: #f4f4f5; --muted-fg: #71717a;
+    --border: #e4e4e7; --primary: #18181b; --primary-fg: #fafafa;
+    --card: #ffffff; --sidebar: #fafafa; --accent-warm: #d4a24e;
+  }
+  .dark {
+    --bg: #09090b; --fg: #fafafa; --muted: #27272a; --muted-fg: #a1a1aa;
+    --border: #27272a; --primary: #fafafa; --primary-fg: #18181b;
+    --card: #0c0c0e; --sidebar: #0c0c0e;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    background: var(--bg); color: var(--fg); height: 100vh; display: flex; overflow: hidden;
+  }
+  svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2;
+        stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
+
+  /* sidebar */
+  .sidebar { width: 264px; background: var(--sidebar); border-right: 1px solid var(--border);
+             display: flex; flex-direction: column; padding: 14px 10px; gap: 4px; }
+  .logo { display: flex; align-items: center; gap: 9px; font-weight: 600; font-size: 14px;
+          padding: 6px 8px 14px; letter-spacing: .2px; }
+  .logo .mark { width: 26px; height: 26px; background: #0a0a0a; color: #ffffff;
+                display: grid; place-items: center; border-radius: 32%;
+                font-family: 'Luxurious Roman', Georgia, serif; font-size: 15px;
+                padding-bottom: 2px; box-shadow: 0 1px 3px rgba(0,0,0,.25); }
+  .menu-item { display: flex; align-items: center; gap: 9px; padding: 7px 10px; border-radius: 8px;
+               font-size: 13.5px; color: var(--muted-fg); cursor: pointer; user-select: none; }
+  .menu-item:hover { background: var(--muted); color: var(--fg); }
+  .menu-item.active { background: var(--muted); color: var(--fg); font-weight: 500; }
+  .shelf-label { font-size: 11px; text-transform: uppercase; letter-spacing: .8px;
+                 color: var(--muted-fg); padding: 14px 10px 6px; }
+  .tree { flex: 1; overflow-y: auto; font-size: 13px; }
+  .tree .book { margin-bottom: 2px; }
+  .tree .row { display: flex; align-items: center; gap: 7px; padding: 5px 8px; border-radius: 7px;
+               cursor: pointer; color: var(--fg); }
+  .tree .row:hover { background: var(--muted); }
+  .tree .row.page.active { background: var(--primary); color: var(--primary-fg); }
+  .tree .caret { transition: transform .15s; }
+  .tree .closed .caret { transform: rotate(-90deg); }
+  .tree .children { margin-left: 16px; border-left: 1px solid var(--border); padding-left: 6px; }
+  .tree .hidden { display: none; }
+  .badge { margin-left: auto; font-size: 10px; color: var(--muted-fg); }
+  .badge.ready { color: #16a34a; }
+  .badge.draft { color: var(--muted-fg); }
+
+  /* main */
+  .main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  .topbar { display: flex; align-items: center; justify-content: space-between;
+            padding: 12px 22px; border-bottom: 1px solid var(--border); }
+  .topbar h1 { font-size: 16px; font-weight: 600; }
+  .icon-btn { width: 32px; height: 32px; border-radius: 9999px; border: 1px solid var(--border);
+              background: transparent; color: var(--fg); display: grid; place-items: center;
+              cursor: pointer; }
+  .icon-btn:hover { background: var(--muted); }
+  .content { flex: 1; overflow-y: auto; }
+
+  /* home */
+  .home { padding: 26px 32px; }
+  .home-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; }
+  .home-head h2 { font-size: 20px; font-weight: 600; }
+  .btn { display: inline-flex; align-items: center; gap: 7px; border-radius: 9999px;
+         padding: 8px 16px; font-size: 13.5px; font-weight: 500; border: none; cursor: pointer;
+         background: var(--primary); color: var(--primary-fg); }
+  .btn:hover { opacity: .88; }
+  .btn.ghost { background: transparent; border: 1px solid var(--border); color: var(--fg); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 16px; }
+  .bcard { border: 1px solid var(--border); border-radius: 12px; background: var(--card);
+           overflow: hidden; cursor: pointer; transition: transform .12s; }
+  .bcard:hover { transform: translateY(-2px); }
+  .cover { height: 150px; display: grid; place-items: center; font-family: Georgia, serif;
+           font-size: 34px; color: #fff; }
+  .bcard .meta { padding: 10px 12px 12px; }
+  .bcard .t { font-size: 13.5px; font-weight: 600; }
+  .bcard .a { font-size: 12px; color: var(--muted-fg); margin-top: 2px; }
+  .prog { height: 4px; border-radius: 9999px; background: var(--muted); margin-top: 10px; }
+  .prog i { display: block; height: 100%; border-radius: 9999px; background: var(--fg); }
+
+  /* reader */
+  .reader { display: flex; flex-direction: column; height: 100%; }
+  .reader-head { display: flex; align-items: center; gap: 12px; padding: 14px 26px;
+                 border-bottom: 1px solid var(--border); }
+  .reader-head .cthumb { width: 40px; height: 54px; border-radius: 4px; display: grid;
+                         place-items: center; font-family: Georgia, serif; color: #fff; font-size: 15px; }
+  .reader-head .tt { font-size: 14.5px; font-weight: 600; }
+  .reader-head .st { font-size: 12px; color: var(--muted-fg); }
+  .pill { font-size: 10.5px; padding: 3px 10px; border-radius: 9999px; margin-left: auto;
+          font-weight: 500; }
+  .pill.ready { background: #16a34a; color: #fff; }
+  .pill.draft { background: var(--muted); color: var(--muted-fg); }
+  .page-text { flex: 1; overflow-y: auto; padding: 30px 60px; }
+  .page-text p { font-family: Georgia, "Times New Roman", serif; font-size: 17px; line-height: 1.85;
+                 text-align: justify; max-width: 720px; margin: 0 auto 18px; }
+  .w { border-radius: 3px; padding: 0 1px; transition: background .12s; }
+  .w.on { background: var(--primary); color: var(--primary-fg); }
+  .empty-note { font-family: Georgia, serif; font-size: 15px; color: var(--muted-fg);
+                text-align: center; margin-top: 40px; font-style: italic; }
+
+  /* player bar */
+  .playerbar { border-top: 1px solid var(--border); background: var(--card);
+               display: flex; align-items: center; gap: 14px; padding: 12px 26px; }
+  .pbtn { width: 38px; height: 38px; border-radius: 9999px; border: 1px solid var(--border);
+          background: transparent; color: var(--fg); display: grid; place-items: center; cursor: pointer; }
+  .pbtn:hover { background: var(--muted); }
+  .pbtn.main { width: 44px; height: 44px; background: var(--primary); color: var(--primary-fg); border: none; }
+  .pbtn.gen { width: auto; padding: 0 22px; height: 40px; font-size: 13.5px; font-weight: 500;
+              display: flex; gap: 8px; }
+  .seek { flex: 1; -webkit-appearance: none; height: 4px; border-radius: 9999px;
+          background: var(--muted); outline: none; cursor: pointer; }
+  .seek::-webkit-slider-thumb { -webkit-appearance: none; width: 13px; height: 13px;
+          border-radius: 9999px; background: var(--primary); cursor: pointer; }
+  .time { font-size: 12px; color: var(--muted-fg); font-variant-numeric: tabular-nums; min-width: 82px;
+          text-align: center; }
+  .pagelabel { font-size: 12.5px; color: var(--muted-fg); min-width: 120px; }
+
+  /* toast */
+  .toast { position: fixed; bottom: 84px; right: 26px; background: var(--primary);
+           color: var(--primary-fg); padding: 8px 16px; border-radius: 9999px; font-size: 12.5px;
+           opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .toast.show { opacity: 1; }
+
+  .view { display: none; height: 100%; flex-direction: column; }
+  .view.active { display: flex; }
+</style>
+</head>
+<body>
+
+<aside class="sidebar">
+  <div class="logo"><span class="mark">H</span> Hale Story Teller</div>
+  <div class="menu-item" data-nav="home"><svg viewBox="0 0 24 24"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg> Home</div>
+  <div class="menu-item" data-nav="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg> Search</div>
+  <div class="menu-item" data-nav="settings"><svg viewBox="0 0 24 24"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg> Settings</div>
+  <div class="shelf-label">Library</div>
+  <div class="tree" id="tree"></div>
+</aside>
+
+<main class="main">
+
+  <!-- HOME -->
+  <div class="view active" id="view-home">
+    <div class="topbar"><h1>Your Library</h1>
+      <div style="display:flex; gap:8px;">
+        <button class="icon-btn" id="themeBtn2"><svg viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></button>
+      </div>
+    </div>
+    <div class="content"><div class="home">
+      <div class="home-head">
+        <h2>Books</h2>
+        <button class="btn"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg> New Book</button>
+      </div>
+      <div class="grid" id="bookGrid"></div>
+    </div></div>
+  </div>
+
+  <!-- READER -->
+  <div class="view" id="view-reader">
+    <div class="reader">
+      <div class="reader-head">
+        <div class="cthumb" id="rThumb">TL</div>
+        <div>
+          <div class="tt" id="rBook">The Lighthouse Keeper</div>
+          <div class="st" id="rChapter">Chapter 1 - The Forty-First Mark</div>
+        </div>
+        <span class="pill ready" id="rPill" hidden>ready</span>
+        <div style="margin-left:auto; display:flex; gap:8px;">
+          <button class="icon-btn" id="copyBtn" title="Copy page text"><svg viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button>
+        </div>
+      </div>
+      <div class="page-text" id="pageText"></div>
+      <div class="playerbar" id="playerBar"></div>
+    </div>
+  </div>
+
+</main>
+<div class="toast" id="toast">Copied to clipboard</div>
+
+<script>
+/* ---------- data ---------- */
+const STORY = ("The lighthouse keeper had not seen a ship in forty days. He counted them the way other men count money, " +
+  "making a small mark on the wall each time one passed the point. On the forty-first evening, a light appeared far out " +
+  "on the water, and it was not moving. He lifted the lamp and turned it toward the dark shape. The light answered, once, " +
+  "twice, then went out completely. That night, he dreamed of a woman standing at the end of the pier, her dress soaked " +
+  "to the knees, asking him why he had stopped counting. When he woke, there were forty-one marks on the wall instead of " +
+  "forty. The sea was calm, the sky was grey, and nothing moved in either direction. He took down his coat and walked to " +
+  "the pier, but the boards were dry, and the morning was quiet, and the only thing waiting there was a single wet " +
+  "footprint, pointing back toward the lighthouse, smaller than any foot he had ever seen. He went home, and he did not " +
+  "count ships again.");
+
+const books = [
+  { id:1, title:"The Lighthouse Keeper", author:"Kyu", cover:"linear-gradient(135deg,#3b4a6b,#141a2e)", initial:"TL",
+    chapters:[ { title:"Chapter 1 - The Forty-First Mark",
+      pages:[ { title:"Page 1", status:"ready", text:STORY } ] } ] },
+  { id:2, title:"Marshlight", author:"Kyu", cover:"linear-gradient(135deg,#4e6e58,#16211a)", initial:"M",
+    chapters:[ { title:"Chapter 1 - Alden Marsh",
+      pages:[ { title:"Page 1", status:"draft", text:"" } ] } ] },
+];
+
+/* ---------- state ---------- */
+let cur = { b:0, c:0, p:0 };
+let playing = false, wi = -1, timer = null, elapsed = 0;
+const DUR = STORY.split(" ").length * 0.21;
+
+/* ---------- theme ---------- */
+let dark = false;
+function setTheme(d) {
+  dark = d;
+  document.documentElement.classList.toggle("dark", d);
+}
+document.getElementById("themeBtn2").onclick = () => setTheme(!dark);
+
+/* ---------- nav ---------- */
+function nav(view) {
+  document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
+  document.getElementById("view-" + view).classList.add("active");
+  document.querySelectorAll(".menu-item").forEach(m => m.classList.remove("active"));
+  document.querySelector(`.menu-item[data-nav="${view}"]`)?.classList.add("active");
+}
+document.querySelectorAll(".menu-item[data-nav]").forEach(m => {
+  m.onclick = () => { stopPlayback(); nav(m.dataset.nav); renderHome(); };
+});
+
+/* ---------- home ---------- */
+function renderHome() {
+  const g = document.getElementById("bookGrid");
+  g.innerHTML = "";
+  books.forEach((b, i) => {
+    const total = b.chapters.reduce((s,c) => s + c.pages.length, 0);
+    const done = b.chapters.reduce((s,c) => s + c.pages.filter(p => p.status === "ready").length, 0);
+    const card = document.createElement("div");
+    card.className = "bcard";
+    card.innerHTML = `<div class="cover" style="background:${b.cover}">${b.initial}</div>
+      <div class="meta"><div class="t">${b.title}</div><div class="a">${b.author} - ${total} pages</div>
+      <div class="prog"><i style="width:${total ? Math.round(done/total*100) : 0}%"></i></div></div>`;
+    card.onclick = () => { cur = { b:i, c:0, p:0 }; openReader(); };
+    g.appendChild(card);
+  });
+}
+
+/* ---------- shelf tree ---------- */
+function renderTree() {
+  const t = document.getElementById("tree");
+  t.innerHTML = "";
+  books.forEach((b, bi) => {
+    const wrap = document.createElement("div");
+    wrap.className = "book" + (bi === cur.b && cur.viewTree ? "" : " closed");
+    const isCurBook = bi === cur.b;
+    const row = document.createElement("div");
+    row.className = "row";
+    row.innerHTML = `<svg class="caret" viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>
+      <svg viewBox="0 0 24 24"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
+      <span>${b.title}</span><span class="badge">${b.chapters[0].pages.length}</span>`;
+    const kids = document.createElement("div");
+    kids.className = "children";
+    b.chapters.forEach((c, ci) => {
+      const chRow = document.createElement("div");
+      chRow.className = "row";
+      chRow.innerHTML = `<svg class="caret" viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>
+        <span>${c.title}</span>`;
+      const pages = document.createElement("div");
+      pages.className = "children" + (isCurBook ? "" : " hidden");
+      c.pages.forEach((p, pi) => {
+        const pr = document.createElement("div");
+        pr.className = "row page" + (bi===cur.b && ci===cur.c && pi===cur.p ? " active" : "");
+        pr.innerHTML = `<span>${p.title}</span>
+          <span class="badge ${p.status}">${p.status}</span>`;
+        pr.onclick = (e) => { e.stopPropagation(); cur = { b:bi, c:ci, p:pi }; openReader(); };
+        pages.appendChild(pr);
+      });
+      chRow.onclick = (e) => { e.stopPropagation(); pages.classList.toggle("hidden"); };
+      kids.appendChild(chRow);
+      kids.appendChild(pages);
+    });
+    row.onclick = (e) => { e.stopPropagation(); wrap.classList.toggle("closed");
+      kids.classList.toggle("hidden"); };
+    wrap.appendChild(row); wrap.appendChild(kids); t.appendChild(wrap);
+  });
+}
+
+/* ---------- reader ---------- */
+function openReader() {
+  nav("reader");
+  const b = books[cur.b], c = b.chapters[cur.c], p = c.pages[cur.p];
+  cur.viewTree = true;
+  document.getElementById("rBook").textContent = b.title;
+  document.getElementById("rChapter").textContent = c.title;
+  document.getElementById("rThumb").textContent = b.initial;
+  document.getElementById("rThumb").style.background = b.cover;
+  const pt = document.getElementById("pageText");
+  pt.innerHTML = "";
+  const bar = document.getElementById("playerBar");
+  if (p.status !== "ready" || !p.text) {
+    pt.innerHTML = `<div class="empty-note">This page is empty. Paste your story here, then generate.</div>`;
+    bar.innerHTML = `<button class="pbtn gen" onclick="fakeGenerate()">
+      <svg viewBox="0 0 24 24"><path d="M12 2v4M12 18v4M4.9 4.9l2.8 2.8M16.3 16.3l2.8 2.8M2 12h4M18 12h4M4.9 19.1l2.8-2.8M16.3 7.7l2.8-2.8"/></svg>
+      Generate</button>
+      <span class="pagelabel">${b.title} - ${p.title} (draft)</span>
+      <span class="time">0:00 / 0:00</span>`;
+    renderTree();
+    return;
+  }
+  const words = p.text.split(" ");
+  words.forEach((w, i) => {
+    const s = document.createElement("span");
+    s.className = "w"; s.textContent = w; s.dataset.i = i;
+    pt.appendChild(s); pt.appendChild(document.createTextNode(" "));
+  });
+  wi = -1; elapsed = 0;
+  bar.innerHTML = `
+    <button class="pbtn" onclick="prevPage()" title="Previous page"><svg viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></svg></button>
+    <button class="pbtn main" id="ppBtn" onclick="togglePlay()"></button>
+    <button class="pbtn" onclick="nextPage()" title="Next page"><svg viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg></button>
+    <span class="pagelabel">${b.title} - ${p.title}</span>
+    <input type="range" class="seek" id="seek" min="0" max="${words.length-1}" value="0">
+    <span class="time" id="time">0:00 / ${fmt(DUR)}</span>`;
+  setPlayIcon();
+  renderTree();
+  startPlayback();
+}
+function setPlayIcon() {
+  document.getElementById("ppBtn").innerHTML = playing
+    ? `<svg viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>`
+    : `<svg viewBox="0 0 24 24"><polygon points="6 3 20 12 6 21"/></svg>`;
+}
+function fmt(s) { s = Math.round(s); return Math.floor(s/60) + ":" + String(s%60).padStart(2,"0"); }
+function startPlayback() {
+  playing = true; setPlayIcon();
+  clearInterval(timer);
+  timer = setInterval(() => {
+    if (!playing) return;
+    elapsed += 0.19;
+    const words = document.querySelectorAll("#pageText .w");
+    const i = Math.min(Math.floor(elapsed / 0.21), words.length - 1);
+    if (i !== wi) {
+      words.forEach(w => w.classList.remove("on"));
+      if (words[i]) { words[i].classList.add("on");
+        words[i].scrollIntoView({ block:"center", behavior:"smooth" }); }
+      wi = i;
+      const seek = document.getElementById("seek");
+      if (seek) seek.value = i;
+      const t = document.getElementById("time");
+      if (t) t.textContent = `${fmt(elapsed)} / ${fmt(DUR)}`;
+    }
+  }, 190);
+}
+function togglePlay() {
+  playing = !playing; setPlayIcon();
+  if (playing) startPlayback();
+}
+function stopPlayback() { playing = false; clearInterval(timer); }
+function prevPage() {
+  if (cur.p > 0) { cur.p--; openReader(); }
+  else if (cur.c > 0) { cur.c--; cur.p = books[cur.b].chapters[cur.c].pages.length - 1; openReader(); }
+}
+function nextPage() {
+  const c = books[cur.b].chapters[cur.c];
+  if (cur.p < c.pages.length - 1) { cur.p++; openReader(); return; }
+  const np = { title:"Page " + (c.pages.length + 1), status:"draft", text:"" };
+  c.pages.push(np);
+  cur.p = c.pages.length - 1;
+  toast("New empty page created");
+  openReader();
+}
+function fakeGenerate() {
+  const p = books[cur.b].chapters[cur.c].pages[cur.p];
+  if (!p.text) { p.text = "(pasted story goes here) The river remembers what the village forgets."; }
+  p.status = "ready"; openReader(); toast("Audio generated");
+}
+document.getElementById("copyBtn").onclick = () => {
+  const p = books[cur.b].chapters[cur.c].pages[cur.p];
+  navigator.clipboard?.writeText(p.text || "");
+  const t = document.getElementById("toast");
+  t.classList.add("show"); setTimeout(() => t.classList.remove("show"), 1200);
+};
+
+/* seek */
+document.addEventListener("input", e => {
+  if (e.target.id === "seek") {
+    elapsed = Number(e.target.value) * 0.21;
+    const words = document.querySelectorAll("#pageText .w");
+    words.forEach(w => w.classList.remove("on"));
+    if (words[e.target.value]) { words[e.target.value].classList.add("on"); wi = Number(e.target.value); }
+  }
+});
+
+/* boot */
+renderHome();
+renderTree();
+</script>
+</body>
+</html>
