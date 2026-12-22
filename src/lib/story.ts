@@ -33,7 +33,7 @@ export const VOICES = [
 export const DEFAULT_SETTINGS = { voice: "af_heart", speed: 1 };
 
 export const MODEL_URL =
-  "https://huggingface.co/hexgrad/Kokoro-82M/resolve/main/onnx/kokoro-v1_0.onnx";
+  "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/main/onnx/model.onnx";
 
 export const COVER_GRADIENTS = [
   "linear-gradient(135deg,#3b4a6b,#141a2e)",
