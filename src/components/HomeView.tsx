@@ -330,9 +330,11 @@ export function HomeView({ navigate }: { navigate: (v: View) => void }) {
         title="Delete book?"
         description={
           pendingDelete
-            ? `"${pendingDelete.title}" and all of its chapters and pages will be permanently removed.`
+            ? `"${pendingDelete.title}" and all of its chapters, pages and generated audio will be permanently removed. This action cannot be undone.`
             : ""
         }
+        requireCheck
+        checkLabel="I understand this permanently deletes the book, its chapters, pages and audio."
         onConfirm={() => {
           if (!pendingDelete) return
           const id = pendingDelete.id
