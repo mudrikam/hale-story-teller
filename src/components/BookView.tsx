@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react"
-import { ImagePlus, Plus } from "lucide-react"
+import { BookOpen, ImagePlus, Plus } from "lucide-react"
 import { open } from "@tauri-apps/plugin-dialog"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { BookCover } from "@/components/BookCover"
-import { InlineRename, useContextMenu } from "@/components/inline"
+import { Hint, InlineRename, useContextMenu } from "@/components/inline"
 import { ConfirmDialog, ErrorDialog } from "@/components/dialogs"
 import { useLibrary } from "@/lib/store"
+import { cn } from "@/lib/utils"
 import type { View } from "@/lib/nav"
 
 function fmtDuration(seconds: number): string {
@@ -39,6 +40,9 @@ export function BookView({
   const [confirm, setConfirm] = useState<{ id: number; title: string } | null>(null)
   const [editingDesc, setEditingDesc] = useState(false)
   const [descDraft, setDescDraft] = useState("")
+  /** Chapter id that should open in rename mode right after creation. */
+  const [pendingRename, setPendingRename] = useState<number | null>(null)
+  const [selectedId, setSelectedId] = useState<number | null>(null)
   const { openMenu, menuNode } = useContextMenu()
 
   const run = (fn: () => Promise<unknown>) => {
@@ -121,16 +125,17 @@ export function BookView({
                 />
               </div>
             ) : book.description ? (
-              <p
-                className="max-w-2xl cursor-text whitespace-pre-wrap font-serif text-sm leading-relaxed text-foreground/85"
-                title="Click to edit"
-                onClick={() => {
-                  setDescDraft(book.description)
-                  setEditingDesc(true)
-                }}
-              >
-                {book.description}
-              </p>
+              <Hint label="Click to edit">
+                <p
+                  className="max-w-2xl cursor-text whitespace-pre-wrap font-serif text-sm leading-relaxed text-foreground/85"
+                  onClick={() => {
+                    setDescDraft(book.description)
+                    setEditingDesc(true)
+                  }}
+                >
+                  {book.description}
+                </p>
+              </Hint>
             ) : (
               <p
                 className="max-w-2xl cursor-text text-sm italic text-muted-foreground/70"
@@ -175,7 +180,10 @@ export function BookView({
                 size="sm"
                 className="rounded-full"
                 onClick={() =>
-                  run(() => addChapter(book.id, `Chapter ${bookChapters.length + 1}`))
+                  run(async () => {
+                    const ch = await addChapter(book.id, `Chapter ${bookChapters.length + 1}`)
+                    setPendingRename(ch.id)
+                  })
                 }
               >
                 <Plus /> New Chapter
@@ -195,8 +203,11 @@ export function BookView({
               return (
                 <div
                   key={chapter.id}
-                  className="group cursor-pointer rounded-lg border p-4 transition-colors hover:bg-accent/40"
-                  onClick={() => openChapter(chapter.id)}
+                  className={cn(
+                    "group cursor-pointer rounded-lg border p-4 transition-colors hover:bg-accent/40",
+                    selectedId === chapter.id && "border-ring bg-accent/30",
+                  )}
+                  onClick={() => setSelectedId(chapter.id)}
                   onContextMenu={(e) =>
                     openMenu(e, [
                       {
@@ -220,27 +231,43 @@ export function BookView({
                       <div className="mt-0.5 truncate font-serif text-base">
                         <InlineRename
                           value={chapter.title}
+                          startEmpty={pendingRename === chapter.id}
                           onCommit={(t) => run(() => updateChapterTitle(chapter.id, t))}
+                          onDone={() => setPendingRename(null)}
                         />
                       </div>
                     </div>
+                    <Hint label="New page">
+                      <Button
+                        variant="ghost"
+                        size="icon-xs"
+                        className="size-6 shrink-0 rounded-full"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          run(() => addPage(chapter.id, `Page ${chapterPages.length + 1}`))
+                        }}
+                      >
+                        <Plus className="size-3.5" />
+                      </Button>
+                    </Hint>
+                  </div>
+                  <div className="mt-3 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                      <span>{chapterPages.length} {chapterPages.length === 1 ? "page" : "pages"}</span>
+                      <span className="opacity-40">·</span>
+                      <span>{ready} narrated</span>
+                    </div>
                     <Button
                       variant="ghost"
-                      size="icon-xs"
-                      title="New page"
-                      className="size-6 shrink-0 rounded-full opacity-0 transition-opacity group-hover:opacity-100 focus:opacity-100"
+                      size="sm"
+                      className="h-7 gap-1.5 rounded-full px-3 text-xs opacity-0 transition-opacity group-hover:opacity-100 focus:opacity-100"
                       onClick={(e) => {
                         e.stopPropagation()
-                        run(() => addPage(chapter.id, `Page ${chapterPages.length + 1}`))
+                        openChapter(chapter.id)
                       }}
                     >
-                      <Plus className="size-3.5" />
+                      <BookOpen className="size-3.5" /> Open
                     </Button>
-                  </div>
-                  <div className="mt-3 flex items-center gap-2 text-xs text-muted-foreground">
-                    <span>{chapterPages.length} {chapterPages.length === 1 ? "page" : "pages"}</span>
-                    <span className="opacity-40">·</span>
-                    <span>{ready} narrated</span>
                   </div>
                 </div>
               )

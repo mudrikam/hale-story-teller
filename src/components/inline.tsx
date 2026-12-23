@@ -1,16 +1,33 @@
 // Shared inline interactions: double-click rename + right-click row menu + status dot.
 import { useEffect, useState, type ReactNode } from "react"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
+
+/** shadcn tooltip wrapper - use instead of native `title` attributes. */
+export function Hint({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{children}</TooltipTrigger>
+      <TooltipContent side="bottom">{label}</TooltipContent>
+    </Tooltip>
+  )
+}
 
 /** Span that turns into an input on double click. Enter/blur commits, Escape cancels. */
 export function InlineRename({
   value,
   onCommit,
+  onDone,
+  startEmpty,
   className,
   children,
 }: {
   value: string
   onCommit: (title: string) => void
+  /** Called when editing ends (commit or cancel) - e.g. to clear a pending-rename flag. */
+  onDone?: () => void
+  /** Start editing with an empty draft (auto-generated names): empty commit keeps the current name. */
+  startEmpty?: boolean
   className?: string
   children?: ReactNode
 }) {
@@ -19,12 +36,9 @@ export function InlineRename({
 
   if (!editing) {
     return (
-      <span
-        className={cn("cursor-text", className)}
-        title="Double-click to rename"
-        onDoubleClick={(e) => {
+      <span className={cn("cursor-text", className)} onDoubleClick={(e) => {
           e.stopPropagation()
-          setDraft(value)
+          setDraft(startEmpty ? "" : value)
           setEditing(true)
         }}
       >
@@ -34,6 +48,7 @@ export function InlineRename({
   }
   const commit = () => {
     setEditing(false)
+    onDone?.()
     const v = draft.trim()
     if (v && v !== value) onCommit(v)
   }
@@ -47,7 +62,10 @@ export function InlineRename({
       onKeyDown={(e) => {
         e.stopPropagation()
         if (e.key === "Enter") (e.target as HTMLInputElement).blur()
-        if (e.key === "Escape") setEditing(false)
+        if (e.key === "Escape") {
+          setEditing(false)
+          onDone?.()
+        }
       }}
       className={cn(
         "min-w-0 rounded-sm border border-input bg-transparent px-1 py-0 outline-none focus-visible:ring-1 focus-visible:ring-ring",
@@ -116,12 +134,13 @@ export function useContextMenu() {
 /** Page status as a dot: filled = ready, hollow = draft. */
 export function StatusDot({ ready }: { ready: boolean }) {
   return (
-    <span
-      title={ready ? "Audio ready" : "No audio yet"}
-      className={cn(
-        "inline-block size-1.5 shrink-0 rounded-full",
-        ready ? "bg-emerald-500" : "border border-muted-foreground/60",
-      )}
-    />
+    <Hint label={ready ? "Audio ready" : "No audio yet"}>
+      <span
+        className={cn(
+          "inline-block size-1.5 shrink-0 rounded-full",
+          ready ? "bg-emerald-500" : "border border-muted-foreground/60",
+        )}
+      />
+    </Hint>
   )
 }

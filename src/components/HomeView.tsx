@@ -3,7 +3,7 @@ import { LayoutGrid, List, Plus } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { BookCover } from "@/components/BookCover"
 import { api, type Book } from "@/lib/api"
-import { StatusDot, useContextMenu } from "@/components/inline"
+import { Hint, StatusDot, useContextMenu } from "@/components/inline"
 import { ConfirmDialog, ErrorDialog, NewBookDialog } from "@/components/dialogs"
 import { useLibrary } from "@/lib/store"
 import type { View } from "@/lib/nav"
@@ -153,15 +153,16 @@ export function HomeView({ navigate }: { navigate: (v: View) => void }) {
                 </span>
               ))}
             </div>
-            <Button
-              variant="ghost"
-              size="icon"
-              title={view === "grid" ? "List view" : "Grid view"}
-              className="rounded-full"
-              onClick={() => setView(view === "grid" ? "list" : "grid")}
-            >
-              {view === "grid" ? <List /> : <LayoutGrid />}
-            </Button>
+            <Hint label={view === "grid" ? "Switch to list view" : "Switch to grid view"}>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="rounded-full"
+                onClick={() => setView(view === "grid" ? "list" : "grid")}
+              >
+                {view === "grid" ? <List /> : <LayoutGrid />}
+              </Button>
+            </Hint>
           </div>
         </div>
 

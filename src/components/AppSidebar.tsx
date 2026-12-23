@@ -17,7 +17,7 @@ import {
   SidebarMenuSubItem,
 } from "@/components/ui/sidebar"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
-import { InlineRename, StatusDot, useContextMenu } from "@/components/inline"
+import { Hint, InlineRename, StatusDot, useContextMenu } from "@/components/inline"
 import { ConfirmDialog, ErrorDialog, NewBookDialog } from "@/components/dialogs"
 import { useLibrary } from "@/lib/store"
 import type { View } from "@/lib/nav"
@@ -126,10 +126,13 @@ export function AppSidebar({
           </SidebarGroupContent>
         </SidebarGroup>
         <SidebarGroup>
-          <SidebarGroupLabel>Library</SidebarGroupLabel>
-          <SidebarGroupAction title="New Book" onClick={() => setNewBookOpen(true)}>
-            <Plus />
-          </SidebarGroupAction>
+          <SidebarGroupLabel>Books</SidebarGroupLabel>
+          <Hint label="New Book">
+            <SidebarGroupAction onClick={() => setNewBookOpen(true)}>
+              <Plus />
+              <span className="sr-only">New Book</span>
+            </SidebarGroupAction>
+          </Hint>
           <SidebarGroupContent>
             <SidebarMenu>
               {books.map((book) => {
@@ -178,18 +181,19 @@ export function AppSidebar({
                             {pageCount}
                           </span>
                         </div>
-                        <Button
-                          variant="ghost"
-                          size="icon-xs"
-                          title="New chapter"
-                          className="size-5 shrink-0 rounded-full group-data-[collapsible=icon]:hidden"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            newChapter(book)
-                          }}
-                        >
-                          <Plus className="size-3" />
-                        </Button>
+                        <Hint label="New chapter">
+                          <Button
+                            variant="ghost"
+                            size="icon-xs"
+                            className="size-5 shrink-0 rounded-full group-data-[collapsible=icon]:hidden"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              newChapter(book)
+                            }}
+                          >
+                            <Plus className="size-3" />
+                          </Button>
+                        </Hint>
                       </div>
                       <CollapsibleContent>
                         <SidebarMenuSub>
@@ -239,18 +243,19 @@ export function AppSidebar({
                                         {chapterPages.length}
                                       </span>
                                     </div>
-                                    <Button
-                                      variant="ghost"
-                                      size="icon-xs"
-                                      title="New page"
-                                      className="size-5 shrink-0 rounded-full group-data-[collapsible=icon]:hidden"
-                                      onClick={(e) => {
-                                        e.stopPropagation()
-                                        newPage(book, chapter)
-                                      }}
-                                    >
-                                      <Plus className="size-3" />
-                                    </Button>
+                                    <Hint label="New page">
+                                      <Button
+                                        variant="ghost"
+                                        size="icon-xs"
+                                        className="size-5 shrink-0 rounded-full group-data-[collapsible=icon]:hidden"
+                                        onClick={(e) => {
+                                          e.stopPropagation()
+                                          newPage(book, chapter)
+                                        }}
+                                      >
+                                        <Plus className="size-3" />
+                                      </Button>
+                                    </Hint>
                                   </div>
                                   <CollapsibleContent>
                                     <SidebarMenuSub>

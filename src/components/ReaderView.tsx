@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Slider } from "@/components/ui/slider"
 import { Textarea } from "@/components/ui/textarea"
 import { BookCover } from "@/components/BookCover"
+import { Hint } from "@/components/inline"
 import { ErrorDialog } from "@/components/dialogs"
 import { useLibrary } from "@/lib/store"
 import { activeUnit, fmtTime } from "@/lib/story"
@@ -320,33 +321,36 @@ export function ReaderView({
       <div className="flex shrink-0 items-center gap-3 border-t bg-card px-6 py-3">
         {ready ? (
           <>
-            <Button
-              variant="ghost"
-              size="icon"
-              title="Previous page"
-              className="rounded-full"
-              disabled={!prev}
-              onClick={goPrev}
-            >
-              <ChevronLeft />
-            </Button>
-            <Button
-              size="icon"
-              title={playing ? "Pause" : "Play"}
-              className="size-10 rounded-full"
-              onClick={togglePlay}
-            >
-              {playing ? <Pause /> : <Play />}
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              title="Next page"
-              className="rounded-full"
-              onClick={goNext}
-            >
-              <ChevronRight />
-            </Button>
+            <Hint label="Previous page">
+              <Button
+                variant="ghost"
+                size="icon"
+                className="rounded-full"
+                disabled={!prev}
+                onClick={goPrev}
+              >
+                <ChevronLeft />
+              </Button>
+            </Hint>
+            <Hint label={playing ? "Pause" : "Play"}>
+              <Button
+                size="icon"
+                className="size-10 rounded-full"
+                onClick={togglePlay}
+              >
+                {playing ? <Pause /> : <Play />}
+              </Button>
+            </Hint>
+            <Hint label="Next page">
+              <Button
+                variant="ghost"
+                size="icon"
+                className="rounded-full"
+                onClick={goNext}
+              >
+                <ChevronRight />
+              </Button>
+            </Hint>
             <span className="w-36 shrink-0 truncate text-xs text-muted-foreground">
               {book.title} · {page.title}
             </span>
@@ -361,15 +365,16 @@ export function ReaderView({
             <span className="min-w-20 shrink-0 text-center text-xs tabular-nums text-muted-foreground">
               {fmtTime(time)} / {fmtTime(duration)}
             </span>
-            <Button
-              variant="ghost"
-              size="icon"
-              title="Copy page text"
-              className="rounded-full"
-              onClick={copy}
-            >
-              <Copy />
-            </Button>
+            <Hint label="Copy page text">
+              <Button
+                variant="ghost"
+                size="icon"
+                className="rounded-full"
+                onClick={copy}
+              >
+                <Copy />
+              </Button>
+            </Hint>
             <audio
               ref={audioRef}
               src={convertFileSrc(page.audio_path as string)}
