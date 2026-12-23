@@ -1,6 +1,7 @@
 import { useState } from "react"
-import { ChevronRight, Home, Plus, Search, Settings } from "lucide-react"
+import { ChevronRight, Home, Moon, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings, Sun } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { useTheme } from "@/lib/theme"
 import { Button } from "@/components/ui/button"
 import {
   Sidebar,
@@ -10,6 +11,7 @@ import {
   SidebarGroupContent,
   SidebarGroupLabel,
   SidebarHeader,
+  SidebarFooter,
   SidebarMenu,
   SidebarMenuItem,
   SidebarMenuSub,
@@ -20,6 +22,7 @@ import { BookCover } from "@/components/BookCover"
 import { Hint, InlineRename, useContextMenu } from "@/components/inline"
 import { ConfirmDialog, ErrorDialog, NewBookDialog } from "@/components/dialogs"
 import { useLibrary } from "@/lib/store"
+import { useSidebar } from "@/components/ui/sidebar"
 import type { View } from "@/lib/nav"
 import type { Book, Chapter } from "@/lib/api"
 
@@ -47,6 +50,9 @@ export function AppSidebar({
   /** Page id that should enter rename mode right after the context-menu action. */
   const [pendingRename, setPendingRename] = useState<number | null>(null)
   const { openMenu, menuNode } = useContextMenu()
+  const { toggleSidebar, state: sidebarState } = useSidebar()
+  const { theme, setTheme } = useTheme()
+  const collapsed = sidebarState === "collapsed"
 
   // Expanded books persist across sessions (localStorage), nothing auto-expands.
   const [openBooks, setOpenBooks] = useState<Set<number>>(() => {
@@ -145,7 +151,7 @@ export function AppSidebar({
                     )}
                   >
                     <m.icon className="size-4 shrink-0 text-muted-foreground" />
-                    <span>{m.label}</span>
+                    <span className="group-data-[collapsible=icon]:hidden">{m.label}</span>
                   </button>
                 </SidebarMenuItem>
               ))}
@@ -224,14 +230,16 @@ export function AppSidebar({
                             seed={book.id}
                             className="size-5 shrink-0 rounded-[4px] text-[9px]"
                           />
-                          <span className="truncate text-sm">{book.title}</span>
-                          <span className="ml-auto shrink-0 pl-1 text-[10px] tabular-nums text-muted-foreground">
+                          <span className="truncate text-sm group-data-[collapsible=icon]:hidden">
+                            {book.title}
+                          </span>
+                          <span className="ml-auto shrink-0 pl-1 text-[10px] tabular-nums text-muted-foreground group-data-[collapsible=icon]:hidden">
                             {pageCount}
                           </span>
                         </div>
                       </div>
                       <CollapsibleContent>
-                        <SidebarMenuSub>
+                        <SidebarMenuSub className="group-data-[collapsible=icon]:hidden">
                           {bookChapters.map((chapter) => {
                             const chapterPages = pages
                               .filter((p) => p.chapter_id === chapter.id)
@@ -342,6 +350,30 @@ export function AppSidebar({
           </SidebarGroupContent>
         </SidebarGroup>
       </SidebarContent>
+      <SidebarFooter className="gap-0 pb-2">
+        <button
+          type="button"
+          onClick={toggleSidebar}
+          className={cn(
+            "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-accent",
+            collapsed && "justify-center",
+          )}
+        >
+          {collapsed ? <PanelLeftOpen className="size-4 shrink-0 text-muted-foreground" /> : <PanelLeftClose className="size-4 shrink-0 text-muted-foreground" />}
+          <span className={cn(collapsed && "hidden")}>{collapsed ? "Expand" : "Collapse"}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+          className={cn(
+            "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-accent",
+            collapsed && "justify-center",
+          )}
+        >
+          {theme === "dark" ? <Sun className="size-4 shrink-0 text-muted-foreground" /> : <Moon className="size-4 shrink-0 text-muted-foreground" />}
+          <span className={cn(collapsed && "hidden")}>{theme === "dark" ? "Light mode" : "Dark mode"}</span>
+        </button>
+      </SidebarFooter>
 
       <NewBookDialog
         open={newBookOpen}
