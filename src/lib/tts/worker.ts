@@ -32,6 +32,11 @@ export async function synthesizePage(
   const sentences = splitSentences(text);
   if (sentences.length === 0) throw new Error('synthesizePage: no speakable sentences in text');
   const offsets = sentenceOffsets(text, sentences);
+
+  // Serial synthesis measures FASTEST here (warm bench: 191.8s audio in 13.9s on an
+  // RTX 4070 SUPER): concurrent generate() calls contend on the shared WebGPU device
+  // and only queue, so concurrency 2/3 measured SLOWER (17.5s / 16.9s). Keep serial
+  // unless onnxruntime-web gains real device-level batching.
   const chunks: Float32Array[] = [];
   const units: SynthUnit[] = [];
   let total = 0;
