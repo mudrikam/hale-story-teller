@@ -168,6 +168,9 @@ fn mime_for(path: &std::path::Path) -> &'static str {
     match path.extension().and_then(|e| e.to_str()) {
         Some("json") => "application/json",
         Some("txt") => "text/plain",
+        // ES modules require a JavaScript MIME type or dynamic import() is blocked.
+        Some("mjs") | Some("js") => "text/javascript",
+        Some("wasm") => "application/wasm",
         _ => "application/octet-stream",
     }
 }

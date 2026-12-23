@@ -1,15 +1,46 @@
-// Kokoro engine singleton + page generation flow. Lives OUTSIDE src/lib/tts/ (owned by
-// another lane); this module only CONSUMES synthesizePage().
+// Kokoro engine singleton + page generation flow.
 //
 // Model loading: transformers.js local layout `<data_root>/engine/hexgrad/Kokoro-82M/`
 // (onnx/model.onnx + config/tokenizer json), which download_model()/model_exists() write
 // and check. So from_pretrained uses the repo id "hexgrad/Kokoro-82M" resolved against
 // env.localModelPath - the API forces a repo id; loading itself stays fully local.
-import { env, KokoroTTS } from "kokoro-js";
+//
+// IMPORTANT: kokoro-js re-exports `env` as a wasmPaths-only proxy, NOT the transformers
+// env (kokoro-js/dist/kokoro.js: `Q={set wasmPaths...}`; the real env object `n` is
+// module-private). Mutating the kokoro-js export is a silent no-op. Importing the env
+// from "@huggingface/transformers" directly works because Vite dedupes that bare
+// specifier to the same module instance kokoro-js's dist imports.
+import { KokoroTTS } from "kokoro-js";
+import { env } from "@huggingface/transformers";
 import { api, type Word } from "./api";
 import { synthesizePage } from "./tts/worker";
 
 let ttsPromise: Promise<KokoroTTS> | null = null;
+
+// Voice bins: kokoro-js has no env hook for voices - in the browser it fetches from the
+// Hugging Face CDN directly. Redirect those fetches to the local engine copy and fall
+// back to the CDN when the file is not there yet (first run for a non-default voice).
+const VOICE_URL_RE =
+  /^https:\/\/huggingface\.co\/onnx-community\/Kokoro-82M-v1\.0-ONNX\/resolve\/main\/voices\/(.+)$/;
+declare global {
+  interface Window {
+    __haleVoicePatched?: boolean;
+  }
+}
+if (typeof window !== "undefined" && !window.__haleVoicePatched) {
+  window.__haleVoicePatched = true;
+  const orig = window.fetch.bind(window);
+  window.fetch = (input, init) => {
+    const url =
+      typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    const match = url?.match(VOICE_URL_RE);
+    if (!match) return orig(input, init);
+    return orig(`http://hale-engine.localhost/voices/${match[1]}`, init).then(
+      (res) => (res.ok ? res : orig(input, init)),
+      () => orig(input, init),
+    );
+  };
+}
 
 /** Drop the cached engine (e.g. after a fresh data_root or model download). */
 export function resetTts(): void {
@@ -29,8 +60,7 @@ async function createTts(_dataRoot: string): Promise<KokoroTTS> {
   if (!adapter) {
     throw new Error("WebGPU adapter request failed. Check that GPU acceleration is enabled.");
   }
-  // kokoro-js re-exports the shared transformers.js env at runtime; its bundled .d.ts
-  // only declares wasmPaths, so widen the type here.
+  // transformers.js env at runtime; its bundled .d.ts is narrow, so widen the type here.
   const tEnv = env as unknown as {
     allowLocalModels: boolean;
     allowRemoteModels: boolean;
@@ -42,6 +72,9 @@ async function createTts(_dataRoot: string): Promise<KokoroTTS> {
   tEnv.allowRemoteModels = false;
   // Rust serves <data_root>/engine over the hale-engine protocol (see src-tauri/src/lib.rs).
   tEnv.localModelPath = "http://hale-engine.localhost";
+  // onnxruntime wasm binaries ship with the engine copy too (offline-first).
+  (env.backends.onnx.wasm as { wasmPaths: string }).wasmPaths =
+    "http://hale-engine.localhost/ort/";
   return KokoroTTS.from_pretrained("hexgrad/Kokoro-82M", { dtype: "fp32", device: "webgpu" });
 }
 
