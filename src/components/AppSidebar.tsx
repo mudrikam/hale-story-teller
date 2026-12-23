@@ -122,13 +122,13 @@ export function AppSidebar({
   ]
 
   return (
-    <Sidebar collapsible="icon">
+    <Sidebar collapsible="icon" onDoubleClick={() => { if (collapsed) toggleSidebar() }}>
       <SidebarHeader>
-        <div className="flex items-center gap-2 px-2 py-1.5">
+        <div className="flex items-center gap-2 px-2 py-1.5 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0">
           <img
             src="/icon.png"
             alt="Hale Story Teller"
-            className="size-7 shrink-0 rounded-[32%] shadow-sm"
+            className="size-7 shrink-0 rounded-[32%] shadow-sm group-data-[collapsible=icon]:size-8"
             draggable={false}
           />
           <span className="truncate text-sm font-semibold group-data-[collapsible=icon]:hidden">
@@ -161,7 +161,7 @@ export function AppSidebar({
         <SidebarGroup>
           <SidebarGroupLabel>Books</SidebarGroupLabel>
           <Hint label="New Book">
-            <SidebarGroupAction onClick={() => setNewBookOpen(true)}>
+            <SidebarGroupAction onClick={() => setNewBookOpen(true)} className="group-data-[collapsible=icon]:hidden">
               <Plus />
               <span className="sr-only">New Book</span>
             </SidebarGroupAction>
@@ -185,12 +185,12 @@ export function AppSidebar({
                     className="group/collapsible"
                   >
                     <SidebarMenuItem>
-                      <div className="flex items-center gap-0.5">
+                      <div className="flex items-center gap-0.5 group-data-[collapsible=icon]:justify-center">
                         <CollapsibleTrigger asChild>
                           <Button
                             variant="ghost"
                             size="icon-xs"
-                            className="size-5 shrink-0 rounded-full"
+                            className="size-5 shrink-0 rounded-full group-data-[collapsible=icon]:hidden"
                             aria-label="Toggle chapters"
                           >
                             <ChevronRight className="size-3 transition-transform group-data-[state=open]/collapsible:rotate-90" />
