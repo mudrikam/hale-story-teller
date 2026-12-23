@@ -232,6 +232,42 @@ export function AppSidebar({
                                     {chapterPages.length}
                                   </span>
                                 </div>
+                                {/* Pages of the chapter being read: live from store, updates as pages are added. */}
+                                {view.name === "reader" && view.chapterId === chapter.id && (
+                                  <div className="ml-3 border-l pl-1">
+                                    {chapterPages.map((p) => (
+                                      <div
+                                        key={p.id}
+                                        className={cn(
+                                          "flex cursor-pointer items-center gap-2 rounded-md px-2 py-0.5 pl-3 text-xs hover:bg-accent",
+                                          view.pageId === p.id && "bg-accent/60 font-medium",
+                                        )}
+                                        onClick={() => openPage(book.id, chapter.id, p.id)}
+                                        onContextMenu={(e) =>
+                                          openMenu(e, [
+                                            {
+                                              label: "Delete page",
+                                              danger: true,
+                                              onSelect: () =>
+                                                setConfirm({
+                                                  kind: "page",
+                                                  id: p.id,
+                                                  title: p.title,
+                                                }),
+                                            },
+                                          ])
+                                        }
+                                      >
+                                        <span className="truncate">{p.title}</span>
+                                      </div>
+                                    ))}
+                                    {chapterPages.length === 0 && (
+                                      <div className="px-2 py-1 pl-3 text-[11px] text-muted-foreground">
+                                        No pages yet
+                                      </div>
+                                    )}
+                                  </div>
+                                )}
                               </SidebarMenuSubItem>
                             )
                           })}
