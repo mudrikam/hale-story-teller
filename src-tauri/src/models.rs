@@ -63,3 +63,19 @@ pub struct SearchHit {
     pub page_title: String,
     pub snippet: String,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Character {
+    pub id: i64,
+    pub book_id: i64,
+    pub idx: i64,
+    pub name: String,
+    pub role: String,
+    pub description: String,
+    pub age: String,
+    pub appearance: String,
+    pub voice: String,
+    pub notes: String,
+    #[serde(default)]
+    pub portrait_path: Option<String>,
+}

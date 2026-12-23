@@ -7,7 +7,7 @@ use serde_json::json;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::db;
-use crate::models::{Book, Chapter, Page, Progress, SearchHit};
+use crate::models::{Book, Chapter, Character, Page, Progress, SearchHit};
 
 /// Fail-fast error shown when a command is called before the data root is configured.
 pub const DATA_ROOT_ERR: &str =
@@ -154,6 +154,67 @@ pub fn add_chapter(state: State<AppState>, book_id: i64, title: String) -> Resul
 #[tauri::command]
 pub fn list_chapters(state: State<AppState>, book_id: i64) -> Result<Vec<Chapter>, String> {
     with_db(&state, |c| db::list_chapters(c, book_id))
+}
+
+#[tauri::command]
+pub fn create_character(
+    state: State<AppState>,
+    book_id: i64,
+    character: Character,
+) -> Result<i64, String> {
+    if character.name.trim().is_empty() {
+        return Err("Character name cannot be empty.".to_string());
+    }
+    with_db(&state, |c| db::create_character(c, book_id, &character))
+}
+
+#[tauri::command]
+pub fn list_characters(state: State<AppState>, book_id: i64) -> Result<Vec<Character>, String> {
+    with_db(&state, |c| db::list_characters(c, book_id))
+}
+
+#[tauri::command]
+pub fn update_character(state: State<AppState>, character: Character) -> Result<(), String> {
+    if character.name.trim().is_empty() {
+        return Err("Character name cannot be empty.".to_string());
+    }
+    with_db(&state, |c| db::update_character(c, &character))
+}
+
+#[tauri::command]
+pub fn delete_character(state: State<AppState>, id: i64) -> Result<(), String> {
+    with_db(&state, |c| db::delete_character(c, id)).map(|_| ())
+}
+
+#[tauri::command]
+pub fn set_character_portrait(
+    state: State<AppState>,
+    character_id: i64,
+    src_path: String,
+) -> Result<String, String> {
+    let root = data_root(&state)?;
+    let src = PathBuf::from(&src_path);
+    if !src.is_file() {
+        return Err(format!("Portrait file not found: {}", src.display()));
+    }
+    let ext = src
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.to_ascii_lowercase())
+        .ok_or_else(|| "Portrait file has no extension.".to_string())?;
+    if !["png", "jpg", "jpeg", "webp", "gif", "svg"].contains(&ext.as_str()) {
+        return Err(format!("Unsupported portrait image type: {ext}"));
+    }
+    // "char-" prefix keeps portraits from colliding with book/chapter cover ids.
+    let dest = root
+        .join("portraits")
+        .join(format!("char-{character_id}.{ext}"));
+    std::fs::copy(&src, &dest).map_err(|e| format!("cannot copy portrait: {e}"))?;
+    let path_str = dest.to_string_lossy().into_owned();
+    with_db(&state, |c| {
+        db::update_character_portrait(c, character_id, &path_str)
+    })?;
+    Ok(path_str)
 }
 
 #[tauri::command]

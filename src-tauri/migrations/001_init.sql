@@ -47,3 +47,17 @@ CREATE TRIGGER IF NOT EXISTS pages_au AFTER UPDATE ON pages BEGIN
 END;
 
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+
+CREATE TABLE IF NOT EXISTS characters (
+  id INTEGER PRIMARY KEY,
+  book_id INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+  idx INTEGER NOT NULL,
+  name TEXT NOT NULL,
+  role TEXT NOT NULL DEFAULT '',
+  description TEXT NOT NULL DEFAULT '',
+  age TEXT NOT NULL DEFAULT '',
+  appearance TEXT NOT NULL DEFAULT '',
+  voice TEXT NOT NULL DEFAULT '',
+  notes TEXT NOT NULL DEFAULT '',
+  portrait_path TEXT);
+CREATE INDEX IF NOT EXISTS idx_characters_book ON characters(book_id, idx);

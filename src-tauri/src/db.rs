@@ -1,7 +1,7 @@
 use rusqlite::{Connection, OptionalExtension, Result, params};
 use std::path::Path;
 
-use crate::models::{Book, Chapter, Page, Progress, SearchHit, Word};
+use crate::models::{Book, Chapter, Character, Page, Progress, SearchHit, Word};
 
 pub fn migrate(conn: &Connection) -> Result<()> {
     conn.execute_batch(include_str!("../migrations/001_init.sql"))?;
@@ -104,6 +104,69 @@ pub fn update_chapter_cover(conn: &Connection, id: i64, cover_path: &str) -> Res
     conn.execute(
         "UPDATE chapters SET cover_path = ?1 WHERE id = ?2",
         params![cover_path, id],
+    )?;
+    Ok(())
+}
+
+const CHARACTER_COLS: &str = "id, book_id, idx, name, role, description, age, appearance, voice, notes, portrait_path";
+
+fn character_from_row(r: &rusqlite::Row) -> rusqlite::Result<Character> {
+    Ok(Character {
+        id: r.get(0)?,
+        book_id: r.get(1)?,
+        idx: r.get(2)?,
+        name: r.get(3)?,
+        role: r.get(4)?,
+        description: r.get(5)?,
+        age: r.get(6)?,
+        appearance: r.get(7)?,
+        voice: r.get(8)?,
+        notes: r.get(9)?,
+        portrait_path: r.get(10)?,
+    })
+}
+
+pub fn list_characters(conn: &Connection, book_id: i64) -> Result<Vec<Character>> {
+    let sql = format!(
+        "SELECT {CHARACTER_COLS} FROM characters WHERE book_id = ?1 ORDER BY idx, id"
+    );
+    let mut stmt = conn.prepare(&sql)?;
+    let rows = stmt.query_map(params![book_id], character_from_row)?;
+    rows.collect()
+}
+
+pub fn create_character(conn: &Connection, book_id: i64, c: &Character) -> Result<i64> {
+    let next_idx: i64 = conn
+        .query_row(
+            "SELECT COALESCE(MAX(idx), -1) + 1 FROM characters WHERE book_id = ?1",
+            params![book_id],
+            |r| r.get(0),
+        )?;
+    conn.execute(
+        "INSERT INTO characters (book_id, idx, name, role, description, age, appearance, voice, notes)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+        params![book_id, next_idx, c.name, c.role, c.description, c.age, c.appearance, c.voice, c.notes],
+    )?;
+    Ok(conn.last_insert_rowid())
+}
+
+pub fn update_character(conn: &Connection, c: &Character) -> Result<()> {
+    conn.execute(
+        "UPDATE characters SET name = ?1, role = ?2, description = ?3, age = ?4,
+         appearance = ?5, voice = ?6, notes = ?7 WHERE id = ?8",
+        params![c.name, c.role, c.description, c.age, c.appearance, c.voice, c.notes, c.id],
+    )?;
+    Ok(())
+}
+
+pub fn delete_character(conn: &Connection, id: i64) -> Result<usize> {
+    conn.execute("DELETE FROM characters WHERE id = ?1", params![id])
+}
+
+pub fn update_character_portrait(conn: &Connection, id: i64, portrait_path: &str) -> Result<()> {
+    conn.execute(
+        "UPDATE characters SET portrait_path = ?1 WHERE id = ?2",
+        params![portrait_path, id],
     )?;
     Ok(())
 }
@@ -351,6 +414,54 @@ mod tests {
         // Whitespace is trimmed on save.
         update_book_title(&conn, book, "  Trimmed  ").unwrap();
         assert_eq!(list_books(&conn).unwrap()[0].title, "Trimmed");
+    }
+
+    #[test]
+    fn character_crud_roundtrip() {
+        let conn = test_db();
+        let book = create_book(&conn, "B", "", None).unwrap();
+        let mk = |name: &str| Character {
+            id: 0,
+            book_id: book,
+            idx: 0,
+            name: name.to_string(),
+            role: "Protagonist".into(),
+            description: "A young keeper.".into(),
+            age: "17".into(),
+            appearance: "Copper hair".into(),
+            voice: "af_heart".into(),
+            notes: "".into(),
+            portrait_path: None,
+        };
+        let id1 = create_character(&conn, book, &mk("Rinka")).unwrap();
+        let id2 = create_character(&conn, book, &mk("Orlan")).unwrap();
+        assert_eq!(id2, id1 + 1); // sequential idx
+        let all = list_characters(&conn, book).unwrap();
+        assert_eq!(all.len(), 2);
+        assert_eq!(all[0].name, "Rinka");
+        assert_eq!(all[0].role, "Protagonist");
+        // Update mutates only the target row.
+        let mut edited = mk("Rinka Ashen");
+        edited.id = id1;
+        edited.description = "A young lighthouse keeper.".into();
+        update_character(&conn, &edited).unwrap();
+        let after = list_characters(&conn, book).unwrap();
+        assert_eq!(after[0].name, "Rinka Ashen");
+        assert_eq!(after[1].name, "Orlan");
+        // Portrait update roundtrip.
+        update_character_portrait(&conn, id1, "Z:/portraits/char-1.png").unwrap();
+        assert_eq!(list_characters(&conn, book).unwrap()[0]
+            .portrait_path
+            .as_deref(), Some("Z:/portraits/char-1.png"));
+        // Delete removes only the target.
+        delete_character(&conn, id2).unwrap();
+        assert_eq!(list_characters(&conn, book).unwrap().len(), 1);
+        // Cascade: deleting the book removes its characters.
+        delete_book(&conn, book).unwrap();
+        let n: i64 = conn
+            .query_row("SELECT COUNT(*) FROM characters", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(n, 0);
     }
 
     #[test]
