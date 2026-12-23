@@ -127,9 +127,10 @@ export async function synthesizeAndSavePage(
   dataRoot: string,
   voice: string,
   speed: number,
+  onProgress?: (done: number, total: number) => void,
 ): Promise<Word[]> {
   const tts = await getTts(dataRoot);
-  const res = await synthesizePage(tts, text, voice, speed);
+  const res = await synthesizePage(tts, text, voice, speed, onProgress);
   const sampleRate = res.duration > 0 ? Math.round(res.pcm.length / res.duration) : 24000;
   const bytesBase64 = toBase64(encodeWav(res.pcm, sampleRate));
   await api.savePageAudio(bookId, pageId, bytesBase64);

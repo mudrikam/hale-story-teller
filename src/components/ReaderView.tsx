@@ -47,6 +47,7 @@ export function ReaderView({
   const [generating, setGenerating] = useState(false)
   const [volume, setVolume] = useState(1)
   const [muted, setMuted] = useState(false)
+  const [genProgress, setGenProgress] = useState("")
   const [error, setError] = useState<string | null>(null)
   const [toast, setToast] = useState("")
   const [draft, setDraft] = useState(page?.text ?? "")
@@ -268,6 +269,7 @@ export function ReaderView({
         throw new Error("Page text is empty. Paste a story before generating.")
       }
       setGenerating(true)
+      setGenProgress("")
       if (draftDirty.current) {
         await updatePageText(page.id, text)
         draftDirty.current = false
@@ -279,6 +281,7 @@ export function ReaderView({
         dataRoot,
         settings.voice,
         settings.speed,
+        (done, total) => setGenProgress(`Synthesizing sentence ${done}/${total}`),
       )
       setWords(units)
       await refresh()
@@ -664,7 +667,7 @@ export function ReaderView({
               {generating ? <LoaderCircle className="animate-spin" /> : <Zap />} Generate
             </Button>
             <span className="truncate text-xs text-muted-foreground">
-              {book.title} - {page.title}
+              {generating && genProgress ? genProgress : `${book.title} - ${page.title}`}
             </span>
             <span className="ml-auto shrink-0 text-xs tabular-nums text-muted-foreground">
               0:00 / 0:00

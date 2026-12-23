@@ -26,6 +26,7 @@ export async function synthesizePage(
   text: string,
   voice: string,
   speed: number,
+  onProgress?: (done: number, total: number) => void,
 ): Promise<SynthPageResult> {
   if (!text.trim()) throw new Error('synthesizePage: empty text');
   const sentences = splitSentences(text);
@@ -45,6 +46,7 @@ export async function synthesizePage(
           `synthesizePage: sentence ${i} failed: ${err instanceof Error ? err.message : String(err)}`,
         );
       });
+    onProgress?.(i + 1, sentences.length);
     if (raw.audio.length === 0) throw new Error(`synthesizePage: sentence ${i} produced empty audio`);
     sampleRate = raw.sampling_rate;
     const start = total / sampleRate;
