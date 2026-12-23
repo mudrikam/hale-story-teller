@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { ChevronRight, Home, Moon, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings, Sun } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useTheme } from "@/lib/theme"
@@ -74,6 +74,28 @@ export function AppSidebar({
       }
       return nextSet
     })
+  }
+
+  // Book rows: single click opens the detail, double click toggles the chapter list.
+  // The first click of a double click is deferred 220ms and cancelled so it never
+  // navigates away while the user is toggling.
+  const clickTimer = useRef<number | null>(null)
+  const cancelPendingClick = () => {
+    if (clickTimer.current !== null) {
+      clearTimeout(clickTimer.current)
+      clickTimer.current = null
+    }
+  }
+  const onBookClick = (book: Book) => {
+    cancelPendingClick()
+    clickTimer.current = window.setTimeout(() => {
+      clickTimer.current = null
+      openBook(book)
+    }, 220)
+  }
+  const onBookDblClick = (book: Book) => {
+    cancelPendingClick()
+    toggleBook(book.id, !openBooks.has(book.id))
   }
 
   const run = (fn: () => Promise<unknown>) => {
@@ -201,7 +223,8 @@ export function AppSidebar({
                             "flex w-full min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-1 hover:bg-accent",
                             isCurrent && "bg-accent/60",
                           )}
-                          onClick={() => openBook(book)}
+                          onClick={() => onBookClick(book)}
+                          onDoubleClick={() => onBookDblClick(book)}
                           onContextMenu={(e) =>
                             openMenu(e, [
                               {
