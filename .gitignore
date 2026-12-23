@@ -22,3 +22,7 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Local-only artifacts (kept off the repo by request)
+mockup*.html
+*.test.ts
