@@ -621,9 +621,6 @@ export function ReaderView({
                 <ChevronRight />
               </Button>
             </Hint>
-            <span className="w-36 shrink-0 truncate text-xs text-muted-foreground">
-              {generating && genProgress ? genProgress : `${book.title} - ${page.title}`}
-            </span>
             <Slider
               className="flex-1"
               min={0}
@@ -720,9 +717,9 @@ export function ReaderView({
             >
               {generating ? <LoaderCircle className="animate-spin" /> : <Zap />} Generate
             </Button>
-            <span className="truncate text-xs text-muted-foreground">
-              {generating && genProgress ? genProgress : `${book.title} - ${page.title}`}
-            </span>
+            {generating && genProgress && (
+              <span className="truncate text-xs text-muted-foreground">{genProgress}</span>
+            )}
             <span className="ml-auto shrink-0 text-xs tabular-nums text-muted-foreground">
               0:00 / 0:00
             </span>
