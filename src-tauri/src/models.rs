@@ -66,15 +66,26 @@ pub struct SearchHit {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Character {
+    /// 0 (default) on create - the DB assigns the real id.
+    #[serde(default)]
     pub id: i64,
+    #[serde(default)]
     pub book_id: i64,
+    #[serde(default)]
     pub idx: i64,
+    #[serde(default)]
     pub name: String,
+    #[serde(default)]
     pub role: String,
+    #[serde(default)]
     pub description: String,
+    #[serde(default)]
     pub age: String,
+    #[serde(default)]
     pub appearance: String,
+    #[serde(default)]
     pub voice: String,
+    #[serde(default)]
     pub notes: String,
     #[serde(default)]
     pub portrait_path: Option<String>,
