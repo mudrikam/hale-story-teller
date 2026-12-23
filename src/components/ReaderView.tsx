@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight, ClipboardPaste, Copy, LoaderCircle, Pause, P
 import { convertFileSrc } from "@tauri-apps/api/core"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Slider } from "@/components/ui/slider"
 import { Textarea } from "@/components/ui/textarea"
 import { BookCover } from "@/components/BookCover"
@@ -316,25 +317,87 @@ export function ReaderView({
             {chapter.title} - {page.title}
           </div>
         </div>
-        {!ready && (
-          <div className="ml-auto flex items-center gap-1">
-            <Hint label="Paste from clipboard">
-              <Button variant="ghost" size="icon" className="rounded-full" onClick={pasteFromClipboard}>
-                <ClipboardPaste />
-              </Button>
-            </Hint>
-            <Hint label="Clear page">
-              <Button
-                variant="ghost"
-                size="icon"
-                className="rounded-full text-destructive hover:text-destructive"
-                onClick={clearPage}
-              >
-                <Trash2 />
-              </Button>
-            </Hint>
-          </div>
-        )}
+        <div className="ml-auto flex items-center gap-1">
+          <Hint label="Previous page">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="rounded-full"
+              disabled={!prev}
+              onClick={goPrev}
+            >
+              <ChevronLeft />
+            </Button>
+          </Hint>
+          <Select
+            value={String(view.pageId)}
+            onValueChange={(v) => {
+              const target = flat.find((f) => f.pageId === Number(v))
+              if (target)
+                navigate({
+                  name: "reader",
+                  bookId: view.bookId,
+                  chapterId: target.chapterId,
+                  pageId: target.pageId,
+                })
+            }}
+          >
+            <SelectTrigger className="h-9 w-[130px] rounded-full px-3 text-xs" aria-label="Select page">
+              <SelectValue placeholder="Page" />
+            </SelectTrigger>
+            <SelectContent>
+              {chapters
+                .filter((c) => c.book_id === book.id)
+                .sort((a, b) => a.idx - b.idx)
+                .map((c) => {
+                  const chapterPageList = pages
+                    .filter((p) => p.chapter_id === c.id)
+                    .sort((a, b) => a.idx - b.idx)
+                  if (chapterPageList.length === 0) return null
+                  return (
+                    <SelectGroup key={c.id}>
+                      <SelectLabel>{c.title}</SelectLabel>
+                      {chapterPageList.map((p) => (
+                        <SelectItem key={p.id} value={String(p.id)}>
+                          {p.title}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  )
+                })}
+            </SelectContent>
+          </Select>
+          <Hint label={next ? "Next page" : "New page"}>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="rounded-full"
+              onClick={goNext}
+            >
+              <ChevronRight />
+            </Button>
+          </Hint>
+          {!ready && (
+            <>
+              <div className="mx-1 h-5 w-px shrink-0 bg-border" />
+              <Hint label="Paste from clipboard">
+                <Button variant="ghost" size="icon" className="rounded-full" onClick={pasteFromClipboard}>
+                  <ClipboardPaste />
+                </Button>
+              </Hint>
+              <Hint label="Clear page">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="rounded-full text-destructive hover:text-destructive"
+                  onClick={clearPage}
+                >
+                  <Trash2 />
+                </Button>
+              </Hint>
+            </>
+          )}
+        </div>
       </div>
 
       {ready ? (
