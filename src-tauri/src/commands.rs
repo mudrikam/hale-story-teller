@@ -40,7 +40,7 @@ pub struct AppState {
     pub data_root: Mutex<Option<PathBuf>>,
 }
 
-fn data_root(state: &AppState) -> Result<PathBuf, String> {
+pub fn data_root(state: &AppState) -> Result<PathBuf, String> {
     state
         .data_root
         .lock()
@@ -426,37 +426,25 @@ pub fn model_exists_impl(state: &AppState) -> Result<bool, String> {
 #[tauri::command]
 pub fn mcp_info(state: State<AppState>) -> Result<serde_json::Value, String> {
     let root = data_root(&state)?;
-    let db = root.join("hale-story.db");
-    let exe_dir = std::env::current_exe()
-        .ok()
-        .and_then(|p| p.parent().map(|p| p.to_path_buf()));
-    let mut candidates: Vec<PathBuf> = Vec::new();
-    if let Some(dir) = &exe_dir {
-        candidates.push(dir.join("hale-story-mcp.exe"));
-        candidates.push(dir.join("mcp-server/hale-story-mcp.exe"));
-        // Dev layout: src-tauri/target/debug -> repo root/mcp-server/target/release
-        if let Some(repo) = dir.parent().and_then(|p| p.parent()).and_then(|p| p.parent()) {
-            candidates.push(repo.join("mcp-server/target/release/hale-story-mcp.exe"));
-        }
-    }
-    let found = candidates.iter().find(|c| c.is_file());
-    let exe_path = found
-        .map(|p| p.to_string_lossy().into_owned())
-        .unwrap_or_else(|| "hale-story-mcp.exe (not found - run cargo build --release in mcp-server/)".into());
-    let config = json!({
-        "hale-story": {
-            "command": exe_path,
-            "args": [],
-            "env": { "HALE_DATA_ROOT": root.to_string_lossy() }
-        }
-    });
     Ok(json!({
-        "exe_path": exe_path,
-        "exe_found": found.is_some(),
-        "db_path": db.to_string_lossy(),
+        "running": crate::mcp::running(),
+        "port": crate::mcp::port(),
+        "url": format!("http://127.0.0.1:{}/mcp", crate::mcp::port()),
+        "db_path": root.join("hale-story.db").to_string_lossy(),
         "data_root": root.to_string_lossy(),
-        "config": config,
     }))
+}
+
+#[tauri::command]
+pub fn mcp_start(state: State<AppState>, port: u16) -> Result<(), String> {
+    let root = data_root(&state)?;
+    crate::mcp::start(port, &root.to_string_lossy())
+}
+
+#[tauri::command]
+pub fn mcp_stop() -> Result<(), String> {
+    crate::mcp::stop();
+    Ok(())
 }
 
 #[tauri::command]

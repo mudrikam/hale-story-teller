@@ -1,5 +1,6 @@
 mod commands;
 mod db;
+mod mcp;
 mod models;
 
 use std::sync::Mutex;
@@ -35,6 +36,41 @@ pub fn run() {
                     }
                 }
             }
+            // Auto-start the embedded MCP server when the user enabled it.
+            {
+                let state = app.state::<AppState>();
+                let root = match commands::data_root(&state) {
+                    Ok(r) => r,
+                    Err(_) => return Ok(()),
+                };
+                if root.is_dir() {
+                    let conn = match db::open_db(&root.join("hale-story.db")) {
+                        Ok(c) => c,
+                        Err(_) => return Ok(()),
+                    };
+                    let enabled: String = conn
+                        .query_row(
+                            "SELECT value FROM settings WHERE key = 'mcp_enabled'",
+                            [],
+                            |r| r.get(0),
+                        )
+                        .unwrap_or_default();
+                    if enabled == "1" {
+                        let port: String = conn
+                            .query_row(
+                                "SELECT value FROM settings WHERE key = 'mcp_port'",
+                                [],
+                                |r| r.get(0),
+                            )
+                            .unwrap_or_else(|_| "8765".into());
+                        if let Ok(port) = port.parse::<u16>() {
+                            if let Err(e) = mcp::start(port, &root.to_string_lossy()) {
+                                eprintln!("mcp autostart skipped: {e}");
+                            }
+                        }
+                    }
+                }
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -52,6 +88,8 @@ pub fn run() {
             commands::delete_character,
             commands::set_character_portrait,
             commands::mcp_info,
+            commands::mcp_start,
+            commands::mcp_stop,
             commands::update_book_title,
             commands::update_book_description,
             commands::update_chapter_title,

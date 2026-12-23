@@ -120,7 +120,9 @@ export const api = {
   setCharacterPortrait: (characterId: number, srcPath: string) =>
     call<string>("set_character_portrait", { characterId, srcPath }),
   getMcpInfo: () =>
-    call<{ exe_path: string; exe_found: boolean; db_path: string; data_root: string; config: Record<string, unknown> }>("mcp_info"),
+    call<{ running: boolean; port: number; url: string; db_path: string; data_root: string }>("mcp_info"),
+  mcpStart: (port: number) => call<void>("mcp_start", { port }),
+  mcpStop: () => call<void>("mcp_stop"),
   downloadModel: (url: string) => call<string>("download_model", { url }),
   modelExists: () => call<boolean>("model_exists"),
   searchPages: (query: string) => call<SearchHit[]>("search_pages", { query }),

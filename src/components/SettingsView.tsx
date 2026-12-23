@@ -2,6 +2,7 @@ import { useEffect, useState } from "react"
 import { Copy, FolderOpen } from "lucide-react"
 import { openPath } from "@tauri-apps/plugin-opener"
 import { api } from "@/lib/api"
+import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Slider } from "@/components/ui/slider"
 import { Button } from "@/components/ui/button"
@@ -22,13 +23,14 @@ export function SettingsView() {
   const { theme, setTheme } = useTheme()
   const [error, setError] = useState<string | null>(null)
   const [mcpInfo, setMcpInfo] = useState<{
-    exe_path: string
-    exe_found: boolean
+    running: boolean
+    port: number
+    url: string
     db_path: string
     data_root: string
-    config: Record<string, unknown>
   } | null>(null)
   const [copied, setCopied] = useState(false)
+  const [mcpPort, setMcpPort] = useState("8765")
 
   useEffect(() => {
     api
@@ -287,48 +289,81 @@ export function SettingsView() {
             <CardHeader>
               <CardTitle>MCP Server</CardTitle>
               <CardDescription>
-                Let AI agents (Hermes, Claude, etc.) manage this library: books, chapters, pages, characters.
+                Runs inside the app while it is open. Any MCP client (Hermes, Claude, etc.) connects
+                to the URL below and gets full read/write access to this library.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="flex items-center justify-between gap-4">
                 <div className="min-w-0">
-                  <div className="text-sm font-medium">Status</div>
-                  <div className="truncate text-xs text-muted-foreground">
-                    {mcpInfo
-                      ? mcpInfo.exe_found
-                        ? "Ready - binary found"
-                        : "Binary not built yet (cargo build --release in mcp-server/)"
-                      : "Loading..."}
+                  <div className="text-sm font-medium">Server</div>
+                  <div className="text-xs text-muted-foreground">
+                    {mcpInfo?.running ? `Running on port ${mcpInfo.port}` : "Stopped"}
                   </div>
-                  <div className="mt-1 truncate text-xs text-muted-foreground">{mcpInfo?.exe_path}</div>
                 </div>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="shrink-0 rounded-full"
-                  onClick={() => {
-                    if (!mcpInfo) return
-                    const json = JSON.stringify(mcpInfo.config, null, 2)
-                    navigator.clipboard.writeText(json).then(
-                      () => setCopied(true),
-                      () => setError("Clipboard access failed"),
-                    )
-                    setTimeout(() => setCopied(false), 1500)
-                  }}
-                >
-                  <Copy /> {copied ? "Copied" : "Copy config"}
-                </Button>
+                <div className="flex shrink-0 items-center gap-2">
+                  <Input
+                    className="w-20 text-center"
+                    inputMode="numeric"
+                    value={mcpPort}
+                    onChange={(e) => setMcpPort(e.target.value.replace(/[^0-9]/g, ""))}
+                  />
+                  {mcpInfo?.running ? (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="rounded-full"
+                      onClick={() =>
+                        run(async () => {
+                          await api.mcpStop()
+                          await setSetting("mcp_enabled", "0")
+                          setMcpInfo(await api.getMcpInfo())
+                        })
+                      }
+                    >
+                      Stop
+                    </Button>
+                  ) : (
+                    <Button
+                      size="sm"
+                      className="rounded-full"
+                      onClick={() =>
+                        run(async () => {
+                          const port = Number(mcpPort) || 8765
+                          await api.mcpStart(port)
+                          await setSetting("mcp_enabled", "1")
+                          await setSetting("mcp_port", String(port))
+                          setMcpInfo(await api.getMcpInfo())
+                        })
+                      }
+                    >
+                      Start
+                    </Button>
+                  )}
+                </div>
               </div>
-              {mcpInfo && (
-                <pre className="max-h-40 overflow-auto rounded-md bg-muted/50 p-3 text-xs leading-relaxed">
-                  {JSON.stringify(mcpInfo.config, null, 2)}
-                </pre>
+              {mcpInfo?.running && (
+                <div className="flex items-center justify-between gap-4">
+                  <div className="min-w-0">
+                    <div className="text-sm font-medium">URL for MCP clients</div>
+                    <div className="truncate text-xs text-muted-foreground">{mcpInfo.url}</div>
+                  </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="shrink-0 rounded-full"
+                    onClick={() => {
+                      navigator.clipboard.writeText(mcpInfo.url).then(
+                        () => setCopied(true),
+                        () => setError("Clipboard access failed"),
+                      )
+                      setTimeout(() => setCopied(false), 1500)
+                    }}
+                  >
+                    <Copy /> {copied ? "Copied" : "Copy URL"}
+                  </Button>
+                </div>
               )}
-              <div className="text-xs text-muted-foreground">
-                Paste the config into your MCP client (e.g. Hermes profile settings - add a plain MCP
-                server with this command). The agent gets {25} tools to read and write the library.
-              </div>
             </CardContent>
           </Card>
         </div>

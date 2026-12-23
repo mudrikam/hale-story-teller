@@ -1,46 +1,86 @@
-//! Hale Story Teller - MCP stdio server (Rust).
-//!
-//! Lets an AI agent (Hermes or any MCP client) manage the app's data: books,
-//! chapters, pages (story writing), characters, covers and reading progress.
-//! Reads and writes the same SQLite DB + data folder the desktop app uses, so
-//! changes made by the agent appear in the app on its next data reload.
-//!
-//! MCP stdio transport is newline-delimited JSON-RPC (no framing headers).
-//!
-//! Env:
-//!   HALE_DATA_ROOT  data folder (default: Z:/Tools/Hale Data)
+//! MCP server embedded in the app: serves the same tools over plain HTTP on
+//! 127.0.0.1. App running = MCP running; toggled from Settings. No spawn, no
+//! separate binary. Transport: POST /mcp with JSON-RPC, responds application/json.
 
 use serde_json::{json, Map, Value};
-use std::io::{BufRead, Write};
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
+use std::sync::Mutex;
 
 const PROTOCOL_VERSION: &str = "2024-11-05";
-const SERVER_INFO: (&str, &str) = ("hale-story-teller", "1.0.0");
 
-fn data_root() -> PathBuf {
-    PathBuf::from(std::env::var("HALE_DATA_ROOT").unwrap_or_else(|_| "Z:/Tools/Hale Data".into()))
+static RUNNING: AtomicBool = AtomicBool::new(false);
+static PORT: AtomicU16 = AtomicU16::new(0);
+static SHUTDOWN: AtomicBool = AtomicBool::new(false);
+static DATA_ROOT: Mutex<Option<String>> = Mutex::new(None);
+
+fn data_root_str() -> String {
+    DATA_ROOT.lock().ok().and_then(|g| g.clone()).unwrap_or_default()
 }
 
-fn db_path() -> PathBuf {
-    data_root().join("hale-story.db")
+pub fn running() -> bool {
+    RUNNING.load(Ordering::SeqCst)
 }
 
-fn open_db() -> Result<rusqlite::Connection, String> {
-    let path = db_path();
-    if !path.is_file() {
-        return Err(format!(
-            "database not found: {} (set HALE_DATA_ROOT)",
-            path.display()
-        ));
+pub fn port() -> u16 {
+    PORT.load(Ordering::SeqCst)
+}
+
+pub fn start(port: u16, data_root: &str) -> Result<(), String> {
+    if RUNNING.load(Ordering::SeqCst) {
+        return Ok(()); // already up
     }
-    let conn = rusqlite::Connection::open(&path)
+    if let Ok(mut guard) = DATA_ROOT.lock() {
+        *guard = Some(data_root.to_string());
+    }
+    SHUTDOWN.store(false, Ordering::SeqCst);
+    let listener = TcpListener::bind(("127.0.0.1", port))
+        .map_err(|e| format!("cannot bind 127.0.0.1:{port}: {e}"))?;
+    listener
+        .set_nonblocking(true)
+        .map_err(|e| format!("cannot set nonblocking: {e}"))?;
+    PORT.store(port, Ordering::SeqCst);
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            if SHUTDOWN.load(Ordering::SeqCst) {
+                break;
+            }
+            match stream {
+                Ok(s) => {
+                    let _ = s.set_read_timeout(Some(std::time::Duration::from_secs(5)));
+                    std::thread::spawn(|| handle_conn(s));
+                }
+                Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                    std::thread::sleep(std::time::Duration::from_millis(50));
+                }
+                Err(_) => break,
+            }
+        }
+        RUNNING.store(false, Ordering::SeqCst);
+    });
+    RUNNING.store(true, Ordering::SeqCst);
+    Ok(())
+}
+
+pub fn stop() {
+    SHUTDOWN.store(true, Ordering::SeqCst);
+    // Nudge the accept loop out of its sleep by connecting once.
+    if let Ok(s) = TcpStream::connect(("127.0.0.1", PORT.load(Ordering::SeqCst))) {
+        drop(s);
+    }
+    RUNNING.store(false, Ordering::SeqCst);
+}
+
+fn db() -> Result<rusqlite::Connection, String> {
+    let conn = rusqlite::Connection::open(PathBuf::from(data_root_str()).join("hale-story.db"))
         .map_err(|e| format!("cannot open db: {e}"))?;
     conn.busy_timeout(std::time::Duration::from_secs(5))
-        .map_err(|e| format!("cannot set busy timeout: {e}"))?;
+        .map_err(|e| e.to_string())?;
     Ok(conn)
 }
 
-/// Run a SELECT and return rows as JSON objects (column name -> typed value).
 fn query_json(conn: &rusqlite::Connection, sql: &str, args: &[&dyn rusqlite::ToSql]) -> Result<Value, String> {
     let mut stmt = conn.prepare(sql).map_err(|e| e.to_string())?;
     let cols: Vec<String> = stmt.column_names().into_iter().map(|c| c.to_string()).collect();
@@ -53,9 +93,7 @@ fn query_json(conn: &rusqlite::Connection, sql: &str, args: &[&dyn rusqlite::ToS
                 rusqlite::types::ValueRef::Null => Value::Null,
                 rusqlite::types::ValueRef::Integer(n) => json!(n),
                 rusqlite::types::ValueRef::Real(f) => json!(f),
-                rusqlite::types::ValueRef::Text(t) => {
-                    json!(String::from_utf8_lossy(t).into_owned())
-                }
+                rusqlite::types::ValueRef::Text(t) => json!(String::from_utf8_lossy(t).into_owned()),
                 rusqlite::types::ValueRef::Blob(_) => Value::Null,
             };
             obj.insert(col.clone(), v);
@@ -80,8 +118,7 @@ fn arg_i64(args: &Value, key: &str) -> Result<i64, String> {
 }
 
 fn need_str(args: &Value, key: &str) -> Result<String, String> {
-    let v = arg_str(args, key).unwrap_or_default();
-    let t = v.trim().to_string();
+    let t = arg_str(args, key).unwrap_or_default().trim().to_string();
     if t.is_empty() {
         return Err(format!("{key} is required"));
     }
@@ -90,14 +127,13 @@ fn need_str(args: &Value, key: &str) -> Result<String, String> {
 
 fn next_idx(conn: &rusqlite::Connection, table: &str, book_id: i64) -> Result<i64, String> {
     let sql = format!("SELECT COALESCE(MAX(idx) + 1, 0) FROM {table} WHERE book_id = ?");
-    conn.query_row(&sql, [book_id], |r| r.get(0))
-        .map_err(|e| e.to_string())
+    conn.query_row(&sql, [book_id], |r| r.get(0)).map_err(|e| e.to_string())
 }
 
 // ---------------------------------------------------------------- operations
 
-fn op_list_books(args: &Value) -> Result<Value, String> {
-    let conn = open_db()?;
+fn op_list_books(_args: &Value) -> Result<Value, String> {
+    let conn = db()?;
     query_json(
         &conn,
         r#"SELECT b.id, b.title, b.author, b.cover_path,
@@ -114,13 +150,12 @@ fn op_list_books(args: &Value) -> Result<Value, String> {
 
 fn op_create_book(args: &Value) -> Result<Value, String> {
     let title = need_str(args, "title")?;
-    let conn = open_db()?;
+    let conn = db()?;
     exec(
         &conn,
         "INSERT INTO books (title, author, description) VALUES (?, ?, ?)",
         &[&title, &arg_str(args, "author").unwrap_or_default(), &arg_str(args, "description").unwrap_or_default()],
-    )
-    .map_err(|e| e.to_string())?;
+    )?;
     Ok(json!({"created": true, "book_id": conn.last_insert_rowid(), "title": title}))
 }
 
@@ -134,7 +169,7 @@ fn op_update_book(args: &Value) -> Result<Value, String> {
                 if v.trim().is_empty() {
                     return Err("title cannot be empty".into());
                 }
-                sets.push("title = ?".to_string());
+                sets.push("title = ?".into());
                 vals.push(Box::new(v.trim().to_string()));
             } else {
                 sets.push(format!("{key} = ?"));
@@ -146,16 +181,15 @@ fn op_update_book(args: &Value) -> Result<Value, String> {
         return Err("nothing to update: pass title/author/description".into());
     }
     vals.push(Box::new(book_id));
-    let conn = open_db()?;
+    let conn = db()?;
     let refs: Vec<&dyn rusqlite::ToSql> = vals.iter().map(|b| b.as_ref()).collect();
-    exec(&conn, &format!("UPDATE books SET {} WHERE id = ?", sets.join(", ")), &refs)
-        .map_err(|e| e.to_string())?;
+    exec(&conn, &format!("UPDATE books SET {} WHERE id = ?", sets.join(", ")), &refs)?;
     Ok(json!({"updated": true, "book_id": book_id}))
 }
 
 fn op_delete_book(args: &Value) -> Result<Value, String> {
     let book_id = arg_i64(args, "book_id")?;
-    let conn = open_db()?;
+    let conn = db()?;
     let title: String = conn
         .query_row("SELECT title FROM books WHERE id = ?", [book_id], |r| r.get(0))
         .map_err(|_| format!("book {book_id} not found"))?;
@@ -170,18 +204,15 @@ fn op_delete_book(args: &Value) -> Result<Value, String> {
                 |r| r.get(0),
             )
             .unwrap_or_else(|_| "?".into());
-        return Ok(json!({
-            "dry_run": true,
-            "message": format!("deleting this book also deletes {detail}. Re-call with confirm=true to execute.")
-        }));
+        return Ok(json!({"dry_run": true, "message": format!("deleting this book also deletes {detail}. Re-call with confirm=true to execute.")}));
     }
-    exec(&conn, "DELETE FROM books WHERE id = ?", &[&book_id]).map_err(|e| e.to_string())?;
+    exec(&conn, "DELETE FROM books WHERE id = ?", &[&book_id])?;
     Ok(json!({"deleted": true, "book_id": book_id, "title": title}))
 }
 
 fn op_get_stats(args: &Value) -> Result<Value, String> {
     let book_id = arg_i64(args, "book_id")?;
-    let conn = open_db()?;
+    let conn = db()?;
     query_json(
         &conn,
         r#"SELECT b.title,
@@ -201,20 +232,15 @@ fn op_get_stats(args: &Value) -> Result<Value, String> {
 fn op_add_chapter(args: &Value) -> Result<Value, String> {
     let book_id = arg_i64(args, "book_id")?;
     let title = need_str(args, "title")?;
-    let conn = open_db()?;
+    let conn = db()?;
     let idx = next_idx(&conn, "chapters", book_id)?;
-    exec(
-        &conn,
-        "INSERT INTO chapters (book_id, idx, title) VALUES (?, ?, ?)",
-        &[&book_id, &idx, &title],
-    )
-    .map_err(|e| e.to_string())?;
+    exec(&conn, "INSERT INTO chapters (book_id, idx, title) VALUES (?, ?, ?)", &[&book_id, &idx, &title])?;
     Ok(json!({"created": true, "chapter_id": conn.last_insert_rowid(), "title": title}))
 }
 
 fn op_list_chapters(args: &Value) -> Result<Value, String> {
     let book_id = arg_i64(args, "book_id")?;
-    let conn = open_db()?;
+    let conn = db()?;
     query_json(
         &conn,
         "SELECT id, idx, title, cover_path FROM chapters WHERE book_id = ? ORDER BY idx",
@@ -225,15 +251,14 @@ fn op_list_chapters(args: &Value) -> Result<Value, String> {
 fn op_rename_chapter(args: &Value) -> Result<Value, String> {
     let chapter_id = arg_i64(args, "chapter_id")?;
     let title = need_str(args, "title")?;
-    let conn = open_db()?;
-    exec(&conn, "UPDATE chapters SET title = ? WHERE id = ?", &[&title, &chapter_id])
-        .map_err(|e| e.to_string())?;
+    let conn = db()?;
+    exec(&conn, "UPDATE chapters SET title = ? WHERE id = ?", &[&title, &chapter_id])?;
     Ok(json!({"renamed": true, "chapter_id": chapter_id, "title": title}))
 }
 
 fn op_delete_chapter(args: &Value) -> Result<Value, String> {
     let chapter_id = arg_i64(args, "chapter_id")?;
-    let conn = open_db()?;
+    let conn = db()?;
     let title: String = conn
         .query_row("SELECT title FROM chapters WHERE id = ?", [chapter_id], |r| r.get(0))
         .map_err(|_| format!("chapter {chapter_id} not found"))?;
@@ -241,19 +266,16 @@ fn op_delete_chapter(args: &Value) -> Result<Value, String> {
         let pages: i64 = conn
             .query_row("SELECT COUNT(*) FROM pages WHERE chapter_id = ?", [chapter_id], |r| r.get(0))
             .unwrap_or(0);
-        return Ok(json!({
-            "dry_run": true,
-            "message": format!("deleting this chapter also deletes {pages} page(s). Re-call with confirm=true to execute.")
-        }));
+        return Ok(json!({"dry_run": true, "message": format!("deleting this chapter also deletes {pages} page(s). Re-call with confirm=true to execute.")}));
     }
-    exec(&conn, "DELETE FROM chapters WHERE id = ?", &[&chapter_id]).map_err(|e| e.to_string())?;
+    exec(&conn, "DELETE FROM chapters WHERE id = ?", &[&chapter_id])?;
     Ok(json!({"deleted": true, "chapter_id": chapter_id, "title": title}))
 }
 
 fn op_add_page(args: &Value) -> Result<Value, String> {
     let chapter_id = arg_i64(args, "chapter_id")?;
     let text = arg_str(args, "text").unwrap_or_default();
-    let conn = open_db()?;
+    let conn = db()?;
     let idx: i64 = conn
         .query_row(
             "SELECT COALESCE(MAX(idx) + 1, 0) FROM pages WHERE chapter_id = ?",
@@ -263,38 +285,31 @@ fn op_add_page(args: &Value) -> Result<Value, String> {
         .map_err(|e| e.to_string())?;
     let title = match arg_str(args, "title") {
         Some(t) if !t.trim().is_empty() => t.trim().to_string(),
-        _ => format!("Page {idx}"),
+        _ => format!("Page {}", idx + 1),
     };
     exec(
         &conn,
         "INSERT INTO pages (chapter_id, idx, title, text) VALUES (?, ?, ?, ?)",
         &[&chapter_id, &idx, &title, &text],
-    )
-    .map_err(|e| e.to_string())?;
+    )?;
     let page_id = conn.last_insert_rowid();
-    exec(
-        &conn,
-        "INSERT INTO pages_fts(rowid, title, text) VALUES (?, ?, ?)",
-        &[&page_id, &title, &text],
-    )
-    .map_err(|e| e.to_string())?;
+    exec(&conn, "INSERT INTO pages_fts(rowid, title, text) VALUES (?, ?, ?)", &[&page_id, &title, &text])?;
     Ok(json!({"created": true, "page_id": page_id, "title": title}))
 }
 
 fn op_list_pages(args: &Value) -> Result<Value, String> {
     let chapter_id = arg_i64(args, "chapter_id")?;
-    let conn = open_db()?;
+    let conn = db()?;
     query_json(
         &conn,
-        r#"SELECT id, idx, title, status, duration, substr(text, 1, 120) AS preview
-           FROM pages WHERE chapter_id = ? ORDER BY idx"#,
+        "SELECT id, idx, title, status, duration, substr(text, 1, 120) AS preview FROM pages WHERE chapter_id = ? ORDER BY idx",
         &[&chapter_id],
     )
 }
 
 fn op_get_page(args: &Value) -> Result<Value, String> {
     let page_id = arg_i64(args, "page_id")?;
-    let conn = open_db()?;
+    let conn = db()?;
     query_json(
         &conn,
         "SELECT id, chapter_id, idx, title, text, status, duration, audio_path FROM pages WHERE id = ?",
@@ -302,7 +317,6 @@ fn op_get_page(args: &Value) -> Result<Value, String> {
     )
 }
 
-/// Keep the FTS index in sync after a page UPDATE (app triggers only fire on the app).
 fn fts_sync_update(conn: &rusqlite::Connection, page_id: i64) -> Result<(), String> {
     let (title, text): (String, String) = conn
         .query_row(
@@ -316,24 +330,15 @@ fn fts_sync_update(conn: &rusqlite::Connection, page_id: i64) -> Result<(), Stri
         "INSERT INTO pages_fts(pages_fts, rowid, title, text) SELECT 'delete', id, title, text FROM pages WHERE id = ?",
         &[&page_id],
     )?;
-    exec(
-        conn,
-        "INSERT INTO pages_fts(rowid, title, text) VALUES (?, ?, ?)",
-        &[&page_id, &title, &text],
-    )?;
+    exec(conn, "INSERT INTO pages_fts(rowid, title, text) VALUES (?, ?, ?)", &[&page_id, &title, &text])?;
     Ok(())
 }
 
 fn op_update_page_text(args: &Value) -> Result<Value, String> {
     let page_id = arg_i64(args, "page_id")?;
     let text = arg_str(args, "text").unwrap_or_default();
-    let conn = open_db()?;
-    exec(
-        &conn,
-        "UPDATE pages SET text = ?, status = 'draft' WHERE id = ?",
-        &[&text, &page_id],
-    )
-    .map_err(|e| e.to_string())?;
+    let conn = db()?;
+    exec(&conn, "UPDATE pages SET text = ?, status = 'draft' WHERE id = ?", &[&text, &page_id])?;
     fts_sync_update(&conn, page_id)?;
     Ok(json!({"updated": true, "page_id": page_id, "status": "draft (regenerate audio in the app)"}))
 }
@@ -341,30 +346,22 @@ fn op_update_page_text(args: &Value) -> Result<Value, String> {
 fn op_update_page_title(args: &Value) -> Result<Value, String> {
     let page_id = arg_i64(args, "page_id")?;
     let title = need_str(args, "title")?;
-    let conn = open_db()?;
-    exec(&conn, "UPDATE pages SET title = ? WHERE id = ?", &[&title, &page_id])
-        .map_err(|e| e.to_string())?;
+    let conn = db()?;
+    exec(&conn, "UPDATE pages SET title = ? WHERE id = ?", &[&title, &page_id])?;
     fts_sync_update(&conn, page_id)?;
     Ok(json!({"renamed": true, "page_id": page_id, "title": title}))
 }
 
 fn op_delete_page(args: &Value) -> Result<Value, String> {
     let page_id = arg_i64(args, "page_id")?;
-    let conn = open_db()?;
+    let conn = db()?;
     let (title, text): (String, String) = conn
-        .query_row(
-            "SELECT title, text FROM pages WHERE id = ?",
-            [page_id],
-            |r| Ok((r.get(0)?, r.get(1)?)),
-        )
-        .map_err(|_| format!("page {page_id} not found"))?;
+        .query_row("SELECT title, text FROM pages WHERE id = ?", [page_id], |r| Ok((r.get(0)?, r.get(1)?)))
+        .map_err(|e| e.to_string())?;
     if !args.get("confirm").and_then(|v| v.as_bool()).unwrap_or(false) {
-        return Ok(json!({
-            "dry_run": true,
-            "message": format!("page '{title}' will be deleted. Re-call with confirm=true to execute.")
-        }));
+        return Ok(json!({"dry_run": true, "message": format!("page '{title}' will be deleted. Re-call with confirm=true to execute.")}));
     }
-    exec(&conn, "DELETE FROM pages WHERE id = ?", &[&page_id]).map_err(|e| e.to_string())?;
+    exec(&conn, "DELETE FROM pages WHERE id = ?", &[&page_id])?;
     exec(
         &conn,
         "INSERT INTO pages_fts(pages_fts, rowid, title, text) VALUES ('delete', ?, ?, ?)",
@@ -375,7 +372,7 @@ fn op_delete_page(args: &Value) -> Result<Value, String> {
 
 fn op_search_pages(args: &Value) -> Result<Value, String> {
     let query = need_str(args, "query")?;
-    let conn = open_db()?;
+    let conn = db()?;
     query_json(
         &conn,
         r#"SELECT b.id AS book_id, b.title AS book, c.title AS chapter, p.id AS page_id,
@@ -391,11 +388,10 @@ fn op_search_pages(args: &Value) -> Result<Value, String> {
 
 fn op_list_characters(args: &Value) -> Result<Value, String> {
     let book_id = arg_i64(args, "book_id")?;
-    let conn = open_db()?;
+    let conn = db()?;
     query_json(
         &conn,
-        r#"SELECT id, idx, name, role, description, age, appearance, voice, notes, portrait_path
-           FROM characters WHERE book_id = ? ORDER BY idx, id"#,
+        "SELECT id, idx, name, role, description, age, appearance, voice, notes, portrait_path FROM characters WHERE book_id = ? ORDER BY idx, id",
         &[&book_id],
     )
 }
@@ -403,7 +399,7 @@ fn op_list_characters(args: &Value) -> Result<Value, String> {
 fn op_create_character(args: &Value) -> Result<Value, String> {
     let book_id = arg_i64(args, "book_id")?;
     let name = need_str(args, "name")?;
-    let conn = open_db()?;
+    let conn = db()?;
     let idx = next_idx(&conn, "characters", book_id)?;
     let role = arg_str(args, "role").unwrap_or_default();
     let description = arg_str(args, "description").unwrap_or_default();
@@ -416,14 +412,13 @@ fn op_create_character(args: &Value) -> Result<Value, String> {
         r#"INSERT INTO characters (book_id, idx, name, role, description, age, appearance, voice, notes)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"#,
         &[&book_id, &idx, &name, &role, &description, &age, &appearance, &voice, &notes],
-    )
-    .map_err(|e| e.to_string())?;
+    )?;
     Ok(json!({"created": true, "character_id": conn.last_insert_rowid(), "name": name}))
 }
 
 fn op_update_character(args: &Value) -> Result<Value, String> {
     let character_id = arg_i64(args, "character_id")?;
-    let mut sets = Vec::new();
+    let mut sets: Vec<String> = Vec::new();
     let mut vals: Vec<Box<dyn rusqlite::ToSql>> = Vec::new();
     for key in ["name", "role", "description", "age", "appearance", "voice", "notes"] {
         if let Some(v) = arg_str(args, key) {
@@ -438,26 +433,22 @@ fn op_update_character(args: &Value) -> Result<Value, String> {
         return Err("nothing to update".into());
     }
     vals.push(Box::new(character_id));
-    let conn = open_db()?;
+    let conn = db()?;
     let refs: Vec<&dyn rusqlite::ToSql> = vals.iter().map(|b| b.as_ref()).collect();
-    exec(&conn, &format!("UPDATE characters SET {} WHERE id = ?", sets.join(", ")), &refs)
-        .map_err(|e| e.to_string())?;
+    exec(&conn, &format!("UPDATE characters SET {} WHERE id = ?", sets.join(", ")), &refs)?;
     Ok(json!({"updated": true, "character_id": character_id}))
 }
 
 fn op_delete_character(args: &Value) -> Result<Value, String> {
     let character_id = arg_i64(args, "character_id")?;
-    let conn = open_db()?;
+    let conn = db()?;
     let name: String = conn
         .query_row("SELECT name FROM characters WHERE id = ?", [character_id], |r| r.get(0))
         .map_err(|_| format!("character {character_id} not found"))?;
     if !args.get("confirm").and_then(|v| v.as_bool()).unwrap_or(false) {
-        return Ok(json!({
-            "dry_run": true,
-            "message": format!("character '{name}' will be deleted. Re-call with confirm=true to execute.")
-        }));
+        return Ok(json!({"dry_run": true, "message": format!("character '{name}' will be deleted. Re-call with confirm=true to execute.")}));
     }
-    exec(&conn, "DELETE FROM characters WHERE id = ?", &[&character_id]).map_err(|e| e.to_string())?;
+    exec(&conn, "DELETE FROM characters WHERE id = ?", &[&character_id])?;
     Ok(json!({"deleted": true, "character_id": character_id, "name": name}))
 }
 
@@ -475,14 +466,13 @@ fn op_copy_image(args: &Value, dest_dir: &str, stem: &str, column: &str, table: 
     if !["png", "jpg", "jpeg", "webp", "gif", "svg"].contains(&ext.as_str()) {
         return Err(format!("unsupported image type: {ext}"));
     }
-    let target_dir = data_root().join(dest_dir);
+    let target_dir = PathBuf::from(data_root_str()).join(dest_dir);
     std::fs::create_dir_all(&target_dir).map_err(|e| format!("cannot create {dest_dir}: {e}"))?;
     let dest = target_dir.join(format!("{stem}-{id}.{ext}"));
     std::fs::copy(&src, &dest).map_err(|e| format!("cannot copy image: {e}"))?;
     let path_str = dest.to_string_lossy().into_owned();
-    let conn = open_db()?;
-    exec(&conn, &format!("UPDATE {table} SET {column} = ? WHERE id = ?"), &[&path_str, &id])
-        .map_err(|e| e.to_string())?;
+    let conn = db()?;
+    exec(&conn, &format!("UPDATE {table} SET {column} = ? WHERE id = ?"), &[&path_str, &id])?;
     Ok(json!({"saved": true, "path": path_str}))
 }
 
@@ -500,7 +490,7 @@ fn op_set_character_portrait(args: &Value) -> Result<Value, String> {
 
 fn op_get_progress(args: &Value) -> Result<Value, String> {
     let chapter_id = arg_i64(args, "chapter_id")?;
-    let conn = open_db()?;
+    let conn = db()?;
     query_json(
         &conn,
         "SELECT page_id, position, updated_at FROM progress WHERE chapter_id = ?",
@@ -509,7 +499,7 @@ fn op_get_progress(args: &Value) -> Result<Value, String> {
 }
 
 fn op_model_status(_args: &Value) -> Result<Value, String> {
-    let root = data_root();
+    let root = PathBuf::from(data_root_str());
     let model = root.join("engine/hexgrad/Kokoro-82M/onnx/model.onnx");
     let tokenizer = root.join("engine/hexgrad/Kokoro-82M/tokenizer.json");
     Ok(json!({
@@ -520,148 +510,7 @@ fn op_model_status(_args: &Value) -> Result<Value, String> {
     }))
 }
 
-// ---------------------------------------------------------------- tool catalog
-
-struct Tool {
-    name: &'static str,
-    description: &'static str,
-    schema: Value,
-}
-
-fn tool(name: &'static str, description: &'static str, schema: Value) -> Tool {
-    Tool { name, description, schema }
-}
-
-fn tools() -> Vec<Tool> {
-    let obj = |mut props: Map<String, Value>, required: &[&str]| {
-        if !required.is_empty() {
-            props.insert(
-                "required".into(),
-                json!(required.iter().map(|s| s.to_string()).collect::<Vec<_>>()),
-            );
-        }
-        props.insert("type".into(), json!("object"));
-        Value::Object(props)
-    };
-    let int = || json!({"type": "integer"});
-    let str_t = || json!({"type": "string"});
-    let opt_str = || json!({"type": "string"});
-
-    vec![
-        tool("list_books", "List all books with chapter/page/narration/character counts.", obj(Map::new(), &[])),
-        tool("create_book", "Create a book.", obj(
-            [("title".into(), str_t()), ("author".into(), opt_str()), ("description".into(), opt_str())].into_iter().collect(),
-            &["title"],
-        )),
-        tool("update_book", "Update book title/author/description.", obj(
-            [("book_id".into(), int()), ("title".into(), opt_str()), ("author".into(), opt_str()), ("description".into(), opt_str())].into_iter().collect(),
-            &["book_id"],
-        )),
-        tool("delete_book", "Delete a book and everything under it (cascades). confirm=true executes.", obj(
-            [("book_id".into(), int()), ("confirm".into(), json!({"type": "boolean"}))].into_iter().collect(),
-            &["book_id"],
-        )),
-        tool("get_stats", "Stats for one book: chapters, pages, narrated, total audio, characters.", obj(
-            [("book_id".into(), int())].into_iter().collect(),
-            &["book_id"],
-        )),
-        tool("add_chapter", "Add a chapter to a book.", obj(
-            [("book_id".into(), int()), ("title".into(), str_t())].into_iter().collect(),
-            &["book_id", "title"],
-        )),
-        tool("list_chapters", "List chapters of a book.", obj(
-            [("book_id".into(), int())].into_iter().collect(),
-            &["book_id"],
-        )),
-        tool("rename_chapter", "Rename a chapter.", obj(
-            [("chapter_id".into(), int()), ("title".into(), str_t())].into_iter().collect(),
-            &["chapter_id", "title"],
-        )),
-        tool("delete_chapter", "Delete a chapter (pages cascade). confirm=true executes.", obj(
-            [("chapter_id".into(), int()), ("confirm".into(), json!({"type": "boolean"}))].into_iter().collect(),
-            &["chapter_id"],
-        )),
-        tool("add_page", "Write a story page (title optional, defaults to Page N).", obj(
-            [("chapter_id".into(), int()), ("title".into(), opt_str()), ("text".into(), str_t())].into_iter().collect(),
-            &["chapter_id", "text"],
-        )),
-        tool("list_pages", "List pages of a chapter (previews).", obj(
-            [("chapter_id".into(), int())].into_iter().collect(),
-            &["chapter_id"],
-        )),
-        tool("get_page", "Full page content.", obj(
-            [("page_id".into(), int())].into_iter().collect(),
-            &["page_id"],
-        )),
-        tool("update_page_text", "Replace page text. Resets status to draft (regenerate audio in the app).", obj(
-            [("page_id".into(), int()), ("text".into(), str_t())].into_iter().collect(),
-            &["page_id", "text"],
-        )),
-        tool("update_page_title", "Rename a page.", obj(
-            [("page_id".into(), int()), ("title".into(), str_t())].into_iter().collect(),
-            &["page_id", "title"],
-        )),
-        tool("delete_page", "Delete a page. confirm=true executes.", obj(
-            [("page_id".into(), int()), ("confirm".into(), json!({"type": "boolean"}))].into_iter().collect(),
-            &["page_id"],
-        )),
-        tool("search_pages", "Full-text search across all books (FTS5).", obj(
-            [("query".into(), str_t())].into_iter().collect(),
-            &["query"],
-        )),
-        tool("list_characters", "List characters of a book (full metadata).", obj(
-            [("book_id".into(), int())].into_iter().collect(),
-            &["book_id"],
-        )),
-        tool("create_character", "Create a character: name required; role/description/age/appearance/voice/notes optional.", obj(
-            [
-                ("book_id".into(), int()),
-                ("name".into(), str_t()),
-                ("role".into(), opt_str()),
-                ("description".into(), opt_str()),
-                ("age".into(), opt_str()),
-                ("appearance".into(), opt_str()),
-                ("voice".into(), opt_str()),
-                ("notes".into(), opt_str()),
-            ].into_iter().collect(),
-            &["book_id", "name"],
-        )),
-        tool("update_character", "Update any character fields (pass only what changes).", obj(
-            [
-                ("character_id".into(), int()),
-                ("name".into(), opt_str()),
-                ("role".into(), opt_str()),
-                ("description".into(), opt_str()),
-                ("age".into(), opt_str()),
-                ("appearance".into(), opt_str()),
-                ("voice".into(), opt_str()),
-                ("notes".into(), opt_str()),
-            ].into_iter().collect(),
-            &["character_id"],
-        )),
-        tool("delete_character", "Delete a character. confirm=true executes.", obj(
-            [("character_id".into(), int()), ("confirm".into(), json!({"type": "boolean"}))].into_iter().collect(),
-            &["character_id"],
-        )),
-        tool("set_character_portrait", "Set a character's portrait from a local image path.", obj(
-            [("character_id".into(), int()), ("image_path".into(), str_t())].into_iter().collect(),
-            &["character_id", "image_path"],
-        )),
-        tool("set_cover", "Set a book's cover from a local image path.", obj(
-            [("book_id".into(), int()), ("image_path".into(), str_t())].into_iter().collect(),
-            &["book_id", "image_path"],
-        )),
-        tool("set_chapter_cover", "Set a chapter's cover from a local image path.", obj(
-            [("chapter_id".into(), int()), ("image_path".into(), str_t())].into_iter().collect(),
-            &["chapter_id", "image_path"],
-        )),
-        tool("get_progress", "Reading progress of a chapter (page + position).", obj(
-            [("chapter_id".into(), int())].into_iter().collect(),
-            &["chapter_id"],
-        )),
-        tool("model_status", "Whether the local TTS model files are present.", obj(Map::new(), &[])),
-    ]
-}
+// ---------------------------------------------------------------- dispatch
 
 fn dispatch(name: &str, args: &Value) -> Result<Value, String> {
     match name {
@@ -694,69 +543,134 @@ fn dispatch(name: &str, args: &Value) -> Result<Value, String> {
     }
 }
 
-fn respond(id: Option<Value>, result: Value) {
-    let msg = json!({"jsonrpc": "2.0", "id": id, "result": result});
-    println!("{msg}");
+/// (name, description, schema-properties, required) - mirrors the app's data model.
+fn tools() -> Value {
+    let obj = |props: Value, required: Value| {
+        let mut m = props.as_object().cloned().unwrap_or_default();
+        m.insert("type".into(), json!("object"));
+        if required.as_array().map(|a| !a.is_empty()).unwrap_or(false) {
+            m.insert("required".into(), required);
+        }
+        Value::Object(m)
+    };
+    let int = || json!({"type": "integer"});
+    let s = || json!({"type": "string"});
+    let os = || json!({"type": "string"});
+    let b = || json!({"type": "boolean"});
+    let p = |pairs: &[(&str, Value)]| Value::Object(pairs.iter().map(|(k, v)| (k.to_string(), v.clone())).collect());
+
+    json!([
+        tool("list_books", "List all books with chapter/page/narration/character counts.", obj(p(&[]), json!([]))),
+        tool("create_book", "Create a book.", obj(p(&[("title", s()), ("author", os()), ("description", os())]), json!(["title"]))),
+        tool("update_book", "Update book title/author/description.", obj(p(&[("book_id", int()), ("title", os()), ("author", os()), ("description", os())]), json!(["book_id"]))),
+        tool("delete_book", "Delete a book and everything under it (cascades). confirm=true executes.", obj(p(&[("book_id", int()), ("confirm", b())]), json!(["book_id"]))),
+        tool("get_stats", "Stats for one book: chapters, pages, narrated, total audio, characters.", obj(p(&[("book_id", int())]), json!(["book_id"]))),
+        tool("add_chapter", "Add a chapter to a book.", obj(p(&[("book_id", int()), ("title", s())]), json!(["book_id", "title"]))),
+        tool("list_chapters", "List chapters of a book.", obj(p(&[("book_id", int())]), json!(["book_id"]))),
+        tool("rename_chapter", "Rename a chapter.", obj(p(&[("chapter_id", int()), ("title", s())]), json!(["chapter_id", "title"]))),
+        tool("delete_chapter", "Delete a chapter (pages cascade). confirm=true executes.", obj(p(&[("chapter_id", int()), ("confirm", b())]), json!(["chapter_id"]))),
+        tool("add_page", "Write a story page (title optional, defaults to Page N).", obj(p(&[("chapter_id", int()), ("title", os()), ("text", s())]), json!(["chapter_id", "text"]))),
+        tool("list_pages", "List pages of a chapter (previews).", obj(p(&[("chapter_id", int())]), json!(["chapter_id"]))),
+        tool("get_page", "Full page content.", obj(p(&[("page_id", int())]), json!(["page_id"]))),
+        tool("update_page_text", "Replace page text. Resets status to draft (regenerate audio in the app).", obj(p(&[("page_id", int()), ("text", s())]), json!(["page_id", "text"]))),
+        tool("update_page_title", "Rename a page.", obj(p(&[("page_id", int()), ("title", s())]), json!(["page_id", "title"]))),
+        tool("delete_page", "Delete a page. confirm=true executes.", obj(p(&[("page_id", int()), ("confirm", b())]), json!(["page_id"]))),
+        tool("search_pages", "Full-text search across all books (FTS5).", obj(p(&[("query", s())]), json!(["query"]))),
+        tool("list_characters", "List characters of a book (full metadata).", obj(p(&[("book_id", int())]), json!(["book_id"]))),
+        tool("create_character", "Create a character: name required; role/description/age/appearance/voice/notes optional.", obj(p(&[("book_id", int()), ("name", s()), ("role", os()), ("description", os()), ("age", os()), ("appearance", os()), ("voice", os()), ("notes", os())]), json!(["book_id", "name"]))),
+        tool("update_character", "Update any character fields (pass only what changes).", obj(p(&[("character_id", int()), ("name", os()), ("role", os()), ("description", os()), ("age", os()), ("appearance", os()), ("voice", os()), ("notes", os())]), json!(["character_id"]))),
+        tool("delete_character", "Delete a character. confirm=true executes.", obj(p(&[("character_id", int()), ("confirm", b())]), json!(["character_id"]))),
+        tool("set_character_portrait", "Set a character's portrait from a local image path.", obj(p(&[("character_id", int()), ("image_path", s())]), json!(["character_id", "image_path"]))),
+        tool("set_cover", "Set a book's cover from a local image path.", obj(p(&[("book_id", int()), ("image_path", s())]), json!(["book_id", "image_path"]))),
+        tool("set_chapter_cover", "Set a chapter's cover from a local image path.", obj(p(&[("chapter_id", int()), ("image_path", s())]), json!(["chapter_id", "image_path"]))),
+        tool("get_progress", "Reading progress of a chapter (page + position).", obj(p(&[("chapter_id", int())]), json!(["chapter_id"]))),
+        tool("model_status", "Whether the local TTS model files are present.", obj(p(&[]), json!([]))),
+    ])
 }
 
-fn main() {
-    let stdin = std::io::stdin();
-    for line in stdin.lock().lines() {
-        let line = match line {
-            Ok(l) => l,
-            Err(_) => break,
-        };
-        let line = line.trim().to_string();
-        if line.is_empty() {
-            continue;
-        }
-        let req: Value = match serde_json::from_str(&line) {
-            Ok(v) => v,
-            Err(_) => continue,
-        };
-        let method = req.get("method").and_then(|m| m.as_str()).unwrap_or("").to_string();
-        let id = req.get("id").cloned();
-        let params = req.get("params").cloned().unwrap_or_else(|| json!({}));
+fn tool(name: &str, description: &str, schema: Value) -> Value {
+    json!({"name": name, "description": description, "inputSchema": schema})
+}
 
-        if method == "initialize" {
-            let ver = params
-                .get("protocolVersion")
-                .and_then(|v| v.as_str())
-                .unwrap_or(PROTOCOL_VERSION)
-                .to_string();
-            respond(
-                id,
-                json!({
-                    "protocolVersion": ver,
-                    "capabilities": {"tools": {}},
-                    "serverInfo": {"name": SERVER_INFO.0, "version": SERVER_INFO.1},
-                }),
-            );
-        } else if method == "tools/list" {
-            let tools: Vec<Value> = tools()
-                .iter()
-                .map(|t| json!({"name": t.name, "description": t.description, "inputSchema": t.schema}))
-                .collect();
-            respond(id, json!({"tools": tools}));
-        } else if method == "tools/call" {
+fn handle_jsonrpc(req: &Value) -> Option<Value> {
+    let method = req.get("method").and_then(|m| m.as_str()).unwrap_or("").to_string();
+    let id = req.get("id").cloned();
+    let params = req.get("params").cloned().unwrap_or_else(|| json!({}));
+
+    let result: Result<Value, String> = match method.as_str() {
+        "initialize" => Ok(json!({
+            "protocolVersion": params.get("protocolVersion").and_then(|v| v.as_str()).unwrap_or(PROTOCOL_VERSION),
+            "capabilities": {"tools": {}},
+            "serverInfo": {"name": "hale-story-teller", "version": "1.0.0"},
+        })),
+        "tools/list" => Ok(json!({"tools": tools()})),
+        "tools/call" => {
             let name = params.get("name").and_then(|n| n.as_str()).unwrap_or("").to_string();
             let args = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
-            let result = match dispatch(&name, &args) {
-                Ok(v) => {
-                    let text = serde_json::to_string_pretty(&v).unwrap_or_else(|_| v.to_string());
-                    json!({"content": [{"type": "text", "text": text}], "isError": false})
-                }
+            Ok(match dispatch(&name, &args) {
+                Ok(v) => json!({
+                    "content": [{"type": "text", "text": serde_json::to_string_pretty(&v).unwrap_or_else(|_| v.to_string())}],
+                    "isError": false,
+                }),
                 Err(e) => json!({"content": [{"type": "text", "text": e}], "isError": true}),
-            };
-            respond(id, result);
-        } else if method.starts_with("notifications/") {
-            // notifications need no response
-        } else if id.is_some() {
-            let msg = json!({
-                "jsonrpc": "2.0", "id": id,
-                "error": {"code": -32601, "message": format!("method not found: {method}")}
-            });
-            println!("{msg}");
+            })
+        }
+        m if m.starts_with("notifications/") => return None,
+        other => return Some(json!({"jsonrpc": "2.0", "id": id, "error": {"code": -32601, "message": format!("method not found: {other}")}})),
+    };
+    Some(json!({"jsonrpc": "2.0", "id": id, "result": result.unwrap_or_else(|_| json!({"isError": true}))}))
+}
+
+fn handle_conn(stream: TcpStream) {
+    let mut reader = BufReader::new(match stream.try_clone() {
+        Ok(s) => s,
+        Err(_) => return,
+    });
+    let mut request_line = String::new();
+    if reader.read_line(&mut request_line).is_err() {
+        return;
+    }
+    let mut content_length = 0usize;
+    loop {
+        let mut line = String::new();
+        match reader.read_line(&mut line) {
+            Ok(0) => break,
+            Ok(_) => {
+                let lower = line.to_ascii_lowercase();
+                if let Some(v) = lower.strip_prefix("content-length:") {
+                    content_length = v.trim().parse().unwrap_or(0);
+                }
+                if line.trim().is_empty() {
+                    break;
+                }
+            }
+            Err(_) => return,
         }
     }
+    let mut body = vec![0u8; content_length];
+    if content_length > 0 && reader.read_exact(&mut body).is_err() {
+        return;
+    }
+
+    let is_mcp_post = request_line.starts_with("POST /mcp");
+    let status_line = if is_mcp_post { "HTTP/1.1 200 OK" } else { "HTTP/1.1 404 Not Found" };
+    let body_out = if is_mcp_post {
+        match serde_json::from_slice::<Value>(&body) {
+            Ok(req) => match handle_jsonrpc(&req) {
+                Some(resp) => serde_json::to_vec(&resp).unwrap_or_default(),
+                None => Vec::new(),
+            },
+            Err(_) => b"{}".to_vec(),
+        }
+    } else {
+        b"not found".to_vec()
+    };
+
+    let mut resp = format!("{status_line}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body_out.len());
+    let mut out = resp.into_bytes();
+    out.extend_from_slice(&body_out);
+    if let Ok(mut s) = stream.try_clone() {
+        let _ = s.write_all(&out);
+    }
+    let _ = stream.shutdown(std::net::Shutdown::Both);
 }
