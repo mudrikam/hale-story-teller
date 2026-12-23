@@ -632,6 +632,11 @@ export function ReaderView({
             <span className="min-w-20 shrink-0 text-center text-xs tabular-nums text-muted-foreground">
               {fmtTime(time)} / {fmtTime(duration)}
             </span>
+            {generating && genProgress && (
+              <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+                {genProgress}
+              </span>
+            )}
             <Hint label={muted ? "Unmute" : "Mute"}>
               <Button
                 variant="ghost"
