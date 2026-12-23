@@ -56,20 +56,6 @@ export const READER_FONTS: Record<string, { label: string; group: "Serif" | "San
 export const MODEL_URL =
   "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/main/onnx/model.onnx";
 
-export const COVER_GRADIENTS = [
-  "linear-gradient(135deg,#3b4a6b,#141a2e)",
-  "linear-gradient(135deg,#4e6e58,#16211a)",
-  "linear-gradient(135deg,#7c5a3e,#2a1c12)",
-  "linear-gradient(135deg,#6b3b5c,#231320)",
-  "linear-gradient(135deg,#3b6b6a,#122223)",
-  "linear-gradient(135deg,#5c3b3b,#211313)",
-];
-
-export function initials(title: string): string {
-  const parts = title.trim().split(/\s+/);
-  return ((parts[0]?.[0] ?? "") + (parts[1]?.[0] ?? "")).toUpperCase() || "?";
-}
-
 export function fmtTime(s: number): string {
   s = Math.max(0, Math.floor(s));
   const m = Math.floor(s / 60);

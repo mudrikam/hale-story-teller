@@ -1,5 +1,5 @@
+import Avatar from "boring-avatars"
 import { cn } from "@/lib/utils"
-import { COVER_GRADIENTS, initials } from "@/lib/story"
 import { convertFileSrc } from "@tauri-apps/api/core"
 
 export function BookCover({
@@ -28,13 +28,15 @@ export function BookCover({
       </div>
     )
   }
+  // Placeholder: deterministic generative art per title (offline, colorful, unique per book).
   return (
-    <div
-      aria-hidden
-      className={cn("grid shrink-0 select-none place-items-center font-serif text-white", className)}
-      style={{ background: COVER_GRADIENTS[Math.abs(seed) % COVER_GRADIENTS.length] }}
-    >
-      {initials(title)}
+    <div aria-hidden className={cn("shrink-0 overflow-hidden", className)}>
+      <Avatar
+        size={160}
+        name={`${title}#${seed}`}
+        variant="marble"
+        colors={["#F6C177", "#EB6F92", "#31748F", "#9CCFD8", "#C4A7E7"]}
+      />
     </div>
   )
 }
