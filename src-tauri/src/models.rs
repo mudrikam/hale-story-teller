@@ -6,6 +6,8 @@ pub struct Book {
     pub title: String,
     pub author: String,
     pub cover_path: Option<String>,
+    #[serde(default)]
+    pub description: String,
     pub created_at: String,
 }
 

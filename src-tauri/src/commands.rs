@@ -162,6 +162,15 @@ pub fn update_book_title(state: State<AppState>, id: i64, title: String) -> Resu
 }
 
 #[tauri::command]
+pub fn update_book_description(
+    state: State<AppState>,
+    id: i64,
+    description: String,
+) -> Result<(), String> {
+    with_db(&state, |c| db::update_book_description(c, id, &description)).map(|_| ())
+}
+
+#[tauri::command]
 pub fn update_chapter_title(state: State<AppState>, id: i64, title: String) -> Result<(), String> {
     with_db(&state, |c| db::update_chapter_title(c, id, &title)).map(|_| ())
 }

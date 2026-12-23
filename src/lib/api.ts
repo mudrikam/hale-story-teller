@@ -7,6 +7,7 @@ export interface Book {
   title: string;
   author: string;
   cover_path: string | null;
+  description: string;
   created_at: string;
 }
 
@@ -74,6 +75,8 @@ export const api = {
   listChapters: (bookId: number) => call<Chapter[]>("list_chapters", { bookId }),
   deleteChapter: (id: number) => call<void>("delete_chapter", { id }),
   updateBookTitle: (id: number, title: string) => call<void>("update_book_title", { id, title }),
+  updateBookDescription: (id: number, description: string) =>
+    call<void>("update_book_description", { id, description }),
   updateChapterTitle: (id: number, title: string) => call<void>("update_chapter_title", { id, title }),
   addPage: (chapterId: number, title: string, text: string) =>
     call<number>("add_page", { chapterId, title, text }),

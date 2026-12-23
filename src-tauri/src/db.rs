@@ -4,7 +4,19 @@ use std::path::Path;
 use crate::models::{Book, Chapter, Page, Progress, SearchHit, Word};
 
 pub fn migrate(conn: &Connection) -> Result<()> {
-    conn.execute_batch(include_str!("../migrations/001_init.sql"))
+    conn.execute_batch(include_str!("../migrations/001_init.sql"))?;
+    // 002: books.description - added after 001 shipped; guarded so it is idempotent.
+    let has_description: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM pragma_table_info('books') WHERE name = 'description'",
+        [],
+        |r| r.get(0),
+    )?;
+    if has_description == 0 {
+        conn.execute_batch(
+            "ALTER TABLE books ADD COLUMN description TEXT NOT NULL DEFAULT '';",
+        )?;
+    }
+    Ok(())
 }
 
 pub fn open_db(path: &Path) -> Result<Connection> {
@@ -27,15 +39,24 @@ pub fn create_book(conn: &Connection, title: &str, author: &str, cover_path: Opt
     Ok(conn.last_insert_rowid())
 }
 
+pub fn update_book_description(conn: &Connection, id: i64, description: &str) -> Result<()> {
+    conn.execute(
+        "UPDATE books SET description = ?1 WHERE id = ?2",
+        params![description, id],
+    )?;
+    Ok(())
+}
+
 pub fn list_books(conn: &Connection) -> Result<Vec<Book>> {
-    let mut stmt = conn.prepare("SELECT id, title, author, cover_path, created_at FROM books ORDER BY id")?;
+    let mut stmt = conn.prepare("SELECT id, title, author, cover_path, description, created_at FROM books ORDER BY id")?;
     let rows = stmt.query_map([], |r| {
         Ok(Book {
             id: r.get(0)?,
             title: r.get(1)?,
             author: r.get(2)?,
             cover_path: r.get(3)?,
-            created_at: r.get(4)?,
+            description: r.get(4)?,
+            created_at: r.get(5)?,
         })
     })?;
     rows.collect()

@@ -20,7 +20,7 @@ interface BookProgress {
 }
 
 export function HomeView({ navigate }: { navigate: (v: View) => void }) {
-  const { books, pages, chapters, createBook, deleteBook, addChapter, addPage } = useLibrary()
+  const { books, pages, chapters, createBook, deleteBook } = useLibrary()
   const [newOpen, setNewOpen] = useState(false)
   const [pendingDelete, setPendingDelete] = useState<Book | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -80,36 +80,21 @@ export function HomeView({ navigate }: { navigate: (v: View) => void }) {
 
   const openBook = useCallback(
     async (book: Book, resume = true) => {
-      const prog = resume ? progress.get(book.id) : undefined
-      if (prog) {
-        navigate({
-          name: "reader",
-          bookId: book.id,
-          chapterId: prog.chapterId,
-          pageId: prog.pageId,
-        })
-        return
-      }
-      const chapter = chapters.filter((c) => c.book_id === book.id).sort((a, b) => a.idx - b.idx)[0]
-      if (chapter) {
-        const page = pages.filter((p) => p.chapter_id === chapter.id).sort((a, b) => a.idx - b.idx)[0]
-        if (page) {
-          navigate({ name: "reader", bookId: book.id, chapterId: chapter.id, pageId: page.id })
+      if (resume) {
+        const prog = progress.get(book.id)
+        if (prog) {
+          navigate({
+            name: "reader",
+            bookId: book.id,
+            chapterId: prog.chapterId,
+            pageId: prog.pageId,
+          })
           return
         }
-        run(async () => {
-          const created = await addPage(chapter.id, "Page 1")
-          navigate({ name: "reader", bookId: book.id, chapterId: chapter.id, pageId: created.id })
-        })
-        return
       }
-      run(async () => {
-        const ch = await addChapter(book.id, "Chapter 1")
-        const created = await addPage(ch.id, "Page 1")
-        navigate({ name: "reader", bookId: book.id, chapterId: ch.id, pageId: created.id })
-      })
+      navigate({ name: "book", bookId: book.id })
     },
-    [chapters, pages, progress, addChapter, addPage, navigate],
+    [progress, navigate],
   )
 
   const sorted = (() => {
@@ -142,7 +127,7 @@ export function HomeView({ navigate }: { navigate: (v: View) => void }) {
 
   return (
     <div className="h-full overflow-y-auto">
-      <div className="mx-auto max-w-4xl p-8">
+      <div className="p-10">
         <div className="mb-6 flex items-end justify-between gap-4">
           <div>
             <h2 className="font-serif text-2xl">Books</h2>
@@ -221,12 +206,17 @@ export function HomeView({ navigate }: { navigate: (v: View) => void }) {
           <div className="grid grid-cols-[repeat(auto-fill,minmax(140px,1fr))] gap-x-6 gap-y-8">
             <button
               type="button"
-              className="grid aspect-square place-items-center rounded-lg border border-dashed border-border text-muted-foreground transition-colors hover:border-foreground/40 hover:text-foreground"
+              className="group text-left"
               onClick={() => setNewOpen(true)}
             >
-              <span className="flex flex-col items-center gap-2 text-xs">
-                <Plus className="size-5" /> New book
+              <span className="grid aspect-square w-full place-items-center rounded-lg border border-dashed border-border text-muted-foreground transition-colors group-hover:border-foreground/40 group-hover:text-foreground">
+                <span className="flex flex-col items-center gap-2 text-xs">
+                  <Plus className="size-5" /> New book
+                </span>
               </span>
+              <span className="mt-2 block h-10" />
+              <span className="block h-4" />
+              <span className="block h-4" />
             </button>
             {sorted.map((book) => (
               <button
@@ -251,13 +241,13 @@ export function HomeView({ navigate }: { navigate: (v: View) => void }) {
                   seed={book.id}
                   className="aspect-square w-full rounded-lg text-2xl shadow-md transition-all group-hover:-translate-y-0.5 group-hover:shadow-lg"
                 />
-                <div className="mt-2 line-clamp-2 font-serif text-sm leading-snug">
+                <div className="mt-2 line-clamp-2 min-h-10 font-serif text-sm leading-snug">
                   {book.title}
                 </div>
-                <div className="truncate text-xs text-muted-foreground">
+                <div className="h-4 truncate text-xs text-muted-foreground">
                   {book.author || "Unknown"}
                 </div>
-                <div className="truncate text-[11px] text-muted-foreground/80">
+                <div className="h-4 truncate text-[11px] text-muted-foreground/80">
                   {statusLine(book)}
                 </div>
               </button>

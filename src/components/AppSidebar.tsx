@@ -75,15 +75,7 @@ export function AppSidebar({
   }
 
   const openBook = (book: Book) => {
-    const chapter = chapters.filter((c) => c.book_id === book.id).sort((a, b) => a.idx - b.idx)[0]
-    if (chapter) {
-      openChapter(book, chapter)
-      return
-    }
-    run(async () => {
-      const ch = await addChapter(book.id, "Chapter 1")
-      openChapter(book, ch)
-    })
+    navigate({ name: "book", bookId: book.id })
   }
 
   const newChapter = (book: Book) =>

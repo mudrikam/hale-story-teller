@@ -2,11 +2,11 @@ import { useEffect, useState } from "react"
 import { ImagePlus, Plus } from "lucide-react"
 import { open } from "@tauri-apps/plugin-dialog"
 import { Button } from "@/components/ui/button"
+import { Textarea } from "@/components/ui/textarea"
 import { BookCover } from "@/components/BookCover"
-import { InlineRename, StatusDot, useContextMenu } from "@/components/inline"
+import { InlineRename, useContextMenu } from "@/components/inline"
 import { ConfirmDialog, ErrorDialog } from "@/components/dialogs"
 import { useLibrary } from "@/lib/store"
-import type { Page } from "@/lib/api"
 import type { View } from "@/lib/nav"
 
 function fmtDuration(seconds: number): string {
@@ -28,18 +28,17 @@ export function BookView({
     pages,
     addChapter,
     addPage,
-    deletePage,
     deleteChapter,
-    updatePageTitle,
     updateBookTitle,
+    updateBookDescription,
     updateChapterTitle,
     setCover,
   } = useLibrary()
   const book = books.find((b) => b.id === bookId)
   const [error, setError] = useState<string | null>(null)
-  const [confirm, setConfirm] = useState<
-    { kind: "chapter" | "page"; id: number; title: string } | null
-  >(null)
+  const [confirm, setConfirm] = useState<{ id: number; title: string } | null>(null)
+  const [editingDesc, setEditingDesc] = useState(false)
+  const [descDraft, setDescDraft] = useState("")
   const { openMenu, menuNode } = useContextMenu()
 
   const run = (fn: () => Promise<unknown>) => {
@@ -53,23 +52,22 @@ export function BookView({
   if (!book) return null
 
   const bookChapters = chapters.filter((c) => c.book_id === book.id).sort((a, b) => a.idx - b.idx)
-  const totalPages = pages.filter((p) => bookChapters.some((c) => c.id === p.chapter_id)).length
+  const bookPages = pages.filter((p) => bookChapters.some((c) => c.id === p.chapter_id))
+  const narrated = bookPages.filter((p) => p.status === "ready").length
+  const totalDuration = bookPages.reduce((sum, p) => sum + p.duration, 0)
 
   const openChapter = (chapterId: number) => {
     const page = pages.filter((p) => p.chapter_id === chapterId).sort((a, b) => a.idx - b.idx)[0]
     if (page) {
       navigate({ name: "reader", bookId: book.id, chapterId, pageId: page.id })
+      return
     }
-  }
-
-  const openPage = (chapterId: number, page: Page) =>
-    navigate({ name: "reader", bookId: book.id, chapterId, pageId: page.id })
-
-  const newPage = (chapterId: number, count: number) =>
     run(async () => {
+      const count = pages.filter((p) => p.chapter_id === chapterId).length
       const created = await addPage(chapterId, `Page ${count + 1}`)
       navigate({ name: "reader", bookId: book.id, chapterId, pageId: created.id })
     })
+  }
 
   const changeCover = async () => {
     const picked = await open({
@@ -81,148 +79,173 @@ export function BookView({
     await setCover(book.id, picked)
   }
 
+  const saveDesc = () => {
+    setEditingDesc(false)
+    if (descDraft.trim() !== book.description) {
+      run(() => updateBookDescription(book.id, descDraft.trim()))
+    }
+  }
+
   return (
     <div className="h-full overflow-y-auto">
-      <div className="mx-auto max-w-3xl p-8">
-        <div className="flex items-end gap-5">
+      <div className="p-10">
+        <div className="flex items-start gap-8">
           <BookCover
             title={book.title}
             coverPath={book.cover_path}
             seed={book.id}
-            className="h-40 w-28 rounded-lg text-4xl shadow-sm"
+            className="h-44 w-44 shrink-0 rounded-lg text-5xl shadow-lg"
           />
-          <div className="flex min-w-0 flex-col items-start gap-1 pb-1">
-            <h2 className="truncate text-xl font-semibold">
+          <div className="flex min-w-0 flex-1 flex-col gap-2 pt-1">
+            <h2 className="font-serif text-3xl leading-tight">
               <InlineRename
                 value={book.title}
                 onCommit={(t) => run(() => updateBookTitle(book.id, t))}
               />
             </h2>
-            <p className="text-sm text-muted-foreground">
-              by {book.author || "Unknown"} · {bookChapters.length} chapters · {totalPages} pages
-            </p>
-            <Button
-              variant="outline"
-              size="sm"
-              className="mt-2 rounded-full"
-              onClick={() => run(changeCover)}
-            >
-              <ImagePlus /> Change Cover
-            </Button>
+            <p className="text-sm text-muted-foreground">by {book.author || "Unknown"}</p>
+
+            {editingDesc ? (
+              <div className="mt-1 max-w-2xl">
+                <Textarea
+                  autoFocus
+                  rows={4}
+                  value={descDraft}
+                  onChange={(e) => setDescDraft(e.target.value)}
+                  onBlur={saveDesc}
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape") setEditingDesc(false)
+                  }}
+                  className="font-serif text-sm leading-relaxed"
+                  placeholder="Synopsis of your book..."
+                />
+              </div>
+            ) : book.description ? (
+              <p
+                className="max-w-2xl cursor-text whitespace-pre-wrap font-serif text-sm leading-relaxed text-foreground/85"
+                title="Click to edit"
+                onClick={() => {
+                  setDescDraft(book.description)
+                  setEditingDesc(true)
+                }}
+              >
+                {book.description}
+              </p>
+            ) : (
+              <p
+                className="max-w-2xl cursor-text text-sm italic text-muted-foreground/70"
+                onClick={() => {
+                  setDescDraft("")
+                  setEditingDesc(true)
+                }}
+              >
+                Add a description...
+              </p>
+            )}
+
+            <div className="mt-1 flex items-center gap-3 text-xs text-muted-foreground">
+              <span>
+                {bookChapters.length} {bookChapters.length === 1 ? "chapter" : "chapters"}
+              </span>
+              <span className="opacity-40">·</span>
+              <span>
+                {bookPages.length} {bookPages.length === 1 ? "page" : "pages"}
+              </span>
+              <span className="opacity-40">·</span>
+              <span>{narrated} narrated</span>
+              {totalDuration > 0 && (
+                <>
+                  <span className="opacity-40">·</span>
+                  <span>{fmtDuration(totalDuration)} of audio</span>
+                </>
+              )}
+            </div>
+
+            <div className="mt-3 flex gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                className="rounded-full"
+                onClick={() => run(changeCover)}
+              >
+                <ImagePlus /> Change Cover
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                className="rounded-full"
+                onClick={() =>
+                  run(() => addChapter(book.id, `Chapter ${bookChapters.length + 1}`))
+                }
+              >
+                <Plus /> New Chapter
+              </Button>
+            </div>
           </div>
         </div>
 
-        <div className="mt-10 flex items-center justify-between">
-          <h3 className="text-base font-semibold">Chapters</h3>
-          <Button
-            variant="outline"
-            size="sm"
-            className="rounded-full"
-            onClick={() =>
-              run(() => addChapter(book.id, `Chapter ${bookChapters.length + 1}`))
-            }
-          >
-            <Plus /> New Chapter
-          </Button>
-        </div>
-
-        <div className="mt-8 border-t">
-          {bookChapters.map((chapter) => {
-            const chapterPages = pages
-              .filter((p) => p.chapter_id === chapter.id)
-              .sort((a, b) => a.idx - b.idx)
-            return (
-              <div key={chapter.id} className="border-b">
+        <div className="mt-12">
+          <h3 className="mb-4 text-sm font-semibold text-muted-foreground">Chapters</h3>
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-4">
+            {bookChapters.map((chapter) => {
+              const chapterPages = pages
+                .filter((p) => p.chapter_id === chapter.id)
+                .sort((a, b) => a.idx - b.idx)
+              const ready = chapterPages.filter((p) => p.status === "ready").length
+              return (
                 <div
-                  className="flex cursor-pointer items-center gap-2 px-1 py-3 hover:bg-accent/60"
+                  key={chapter.id}
+                  className="group cursor-pointer rounded-lg border p-4 transition-colors hover:bg-accent/40"
                   onClick={() => openChapter(chapter.id)}
                   onContextMenu={(e) =>
                     openMenu(e, [
                       {
                         label: "New page",
-                        onSelect: () => newPage(chapter.id, chapterPages.length),
+                        onSelect: () =>
+                          run(() => addPage(chapter.id, `Page ${chapterPages.length + 1}`)),
                       },
                       {
                         label: "Delete chapter",
                         danger: true,
-                        onSelect: () =>
-                          setConfirm({ kind: "chapter", id: chapter.id, title: chapter.title }),
+                        onSelect: () => setConfirm({ id: chapter.id, title: chapter.title }),
                       },
                     ])
                   }
                 >
-                  <div className="min-w-0 flex-1 truncate text-sm font-medium">
-                    <InlineRename
-                      value={chapter.title}
-                      onCommit={(t) => run(() => updateChapterTitle(chapter.id, t))}
-                    />
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-[11px] uppercase tracking-wide text-muted-foreground">
+                        Chapter {chapter.idx + 1}
+                      </div>
+                      <div className="mt-0.5 truncate font-serif text-base">
+                        <InlineRename
+                          value={chapter.title}
+                          onCommit={(t) => run(() => updateChapterTitle(chapter.id, t))}
+                        />
+                      </div>
+                    </div>
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      title="New page"
+                      className="size-6 shrink-0 rounded-full opacity-0 transition-opacity group-hover:opacity-100 focus:opacity-100"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        run(() => addPage(chapter.id, `Page ${chapterPages.length + 1}`))
+                      }}
+                    >
+                      <Plus className="size-3.5" />
+                    </Button>
                   </div>
-                  <span className="shrink-0 text-xs text-muted-foreground">
-                    {chapterPages.length} pages
-                  </span>
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    title="New page"
-                    className="rounded-full opacity-0 transition-opacity group-hover:opacity-100 focus:opacity-100"
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      newPage(chapter.id, chapterPages.length)
-                    }}
-                  >
-                    <Plus />
-                  </Button>
+                  <div className="mt-3 flex items-center gap-2 text-xs text-muted-foreground">
+                    <span>{chapterPages.length} {chapterPages.length === 1 ? "page" : "pages"}</span>
+                    <span className="opacity-40">·</span>
+                    <span>{ready} narrated</span>
+                  </div>
                 </div>
-
-                {chapterPages.length > 0 && (
-                  <ul>
-                    {chapterPages.map((p) => (
-                      <li
-                        key={p.id}
-                        className="group flex cursor-pointer items-center gap-3 rounded-md px-2 py-1.5 pl-6 text-sm hover:bg-accent/60"
-                        onClick={() => openPage(chapter.id, p)}
-                        onContextMenu={(e) =>
-                          openMenu(e, [
-                            {
-                              label: "Open page",
-                              onSelect: () => openPage(chapter.id, p),
-                            },
-                            {
-                              label: "Delete page",
-                              danger: true,
-                              onSelect: () =>
-                                setConfirm({ kind: "page", id: p.id, title: p.title }),
-                            },
-                          ])
-                        }
-                      >
-                        <span className="w-5 shrink-0 text-right text-xs tabular-nums text-muted-foreground">
-                          {p.idx + 1}
-                        </span>
-                        <span className="min-w-0 flex-1 truncate">
-                          <InlineRename
-                            className="text-sm"
-                            value={p.title}
-                            onCommit={(t) => run(() => updatePageTitle(p.id, t))}
-                          />
-                        </span>
-                        <StatusDot ready={p.status === "ready"} />
-                        <span className="w-12 shrink-0 text-right text-xs tabular-nums text-muted-foreground">
-                          {fmtDuration(p.duration)}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                <div
-                  className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 pl-6 text-xs text-muted-foreground hover:bg-accent/60 hover:text-foreground"
-                  onClick={() => newPage(chapter.id, chapterPages.length)}
-                >
-                  <Plus className="size-3.5" /> New page
-                </div>
-              </div>
-            )
-          })}
+              )
+            })}
+          </div>
           {bookChapters.length === 0 && (
             <p className="py-8 text-center text-sm text-muted-foreground">
               No chapters yet. Create one to start writing.
@@ -234,7 +257,7 @@ export function BookView({
       <ConfirmDialog
         open={!!confirm}
         onOpenChange={(o) => !o && setConfirm(null)}
-        title={confirm?.kind === "chapter" ? "Delete chapter?" : "Delete page?"}
+        title="Delete chapter?"
         description={
           confirm
             ? `"${confirm.title}" will be permanently removed. This action cannot be undone.`
@@ -244,9 +267,7 @@ export function BookView({
           if (!confirm) return
           const target = confirm
           setConfirm(null)
-          run(() =>
-            target.kind === "chapter" ? deleteChapter(target.id) : deletePage(target.id),
-          )
+          run(() => deleteChapter(target.id))
         }}
       />
 
