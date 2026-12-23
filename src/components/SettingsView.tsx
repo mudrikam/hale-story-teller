@@ -8,7 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { ErrorDialog } from "@/components/dialogs"
 import { useLibrary } from "@/lib/store"
 import { useTheme, type Theme } from "@/lib/theme"
-import { READER_FONTS, VOICES } from "@/lib/story"
+import { HIGHLIGHT_MODES, READER_FONTS, VOICES } from "@/lib/story"
 
 const THEMES: { value: Theme; label: string }[] = [
   { value: "light", label: "Light" },
@@ -128,6 +128,27 @@ export function SettingsView() {
                     onValueChange={([v]) => run(() => setSetting("readerFontSize", String(v)))}
                   />
                 </div>
+              </div>
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <div className="text-sm font-medium">Highlight</div>
+                  <div className="text-xs text-muted-foreground">Karaoke highlight granularity</div>
+                </div>
+                <Select
+                  value={settings.readerHighlight}
+                  onValueChange={(v) => run(() => setSetting("readerHighlight", v))}
+                >
+                  <SelectTrigger className="w-36 rounded-full">
+                    <SelectValue placeholder="Highlight" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {HIGHLIGHT_MODES.map((m) => (
+                      <SelectItem key={m} value={m}>
+                        {m === "word" ? "Per word" : "Per sentence"}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
               <div className="flex items-center justify-between gap-4">
                 <div>

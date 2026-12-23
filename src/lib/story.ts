@@ -37,7 +37,11 @@ export const DEFAULT_SETTINGS = {
   readerFontFamily: "georgia",
   readerLineHeight: 1.9,
   readerLetterSpacing: 0,
+  readerHighlight: "word",
 };
+
+/** Karaoke highlight granularity options. */
+export const HIGHLIGHT_MODES = ["word", "sentence"] as const;
 
 /** Reading typefaces available in Settings (system stacks only - offline-first). */
 export const READER_FONTS: Record<string, { label: string; group: "Serif" | "Sans"; stack: string }> = {

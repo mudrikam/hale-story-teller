@@ -64,6 +64,7 @@ export interface Settings {
   readerFontFamily: string;
   readerLineHeight: number;
   readerLetterSpacing: number;
+  readerHighlight: string;
 }
 
 function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {

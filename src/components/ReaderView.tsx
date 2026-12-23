@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react"
-import { ChevronLeft, ChevronRight, ClipboardPaste, Copy, LoaderCircle, Pause, Play, Trash2, Zap } from "lucide-react"
+import { ChevronLeft, ChevronRight, ClipboardPaste, Copy, LoaderCircle, Pause, Play, RefreshCw, Trash2, Volume2, VolumeX, Zap } from "lucide-react"
 import { convertFileSrc } from "@tauri-apps/api/core"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
@@ -45,6 +45,8 @@ export function ReaderView({
   const [audioDuration, setAudioDuration] = useState(0)
   const [playing, setPlaying] = useState(false)
   const [generating, setGenerating] = useState(false)
+  const [volume, setVolume] = useState(1)
+  const [muted, setMuted] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [toast, setToast] = useState("")
   const [draft, setDraft] = useState(page?.text ?? "")
@@ -64,6 +66,14 @@ export function ReaderView({
   useEffect(() => {
     setEditing(false)
   }, [page?.id])
+
+  // Apply player volume to the audio element (media props are not reactive in React).
+  useEffect(() => {
+    if (audioRef.current) {
+      audioRef.current.volume = muted ? 0 : volume
+      audioRef.current.muted = muted
+    }
+  }, [volume, muted, ready])
 
   const readerFontStack = READER_FONTS[settings.readerFontFamily]?.stack ?? READER_FONTS.georgia.stack
 
@@ -167,7 +177,37 @@ export function ReaderView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view.pageId])
 
-  const active = useMemo(() => activeUnit(words, time), [words, time])
+  // Highlight granularity: sentence units are REAL timing data (per-sentence synthesis).
+  // "word" mode interpolates word spans within each sentence proportionally to token
+  // length - an estimate for the highlight visual only; nothing is persisted.
+  const displayUnits = useMemo(() => {
+    if (!page) return []
+    if (settings.readerHighlight !== "word") {
+      return words.map((u) => ({ start: u.start, end: u.end, charStart: u.char_start, charEnd: u.char_end }))
+    }
+    const out: { start: number; end: number; charStart: number; charEnd: number }[] = []
+    for (const u of words) {
+      const span = u.end - u.start
+      const total = u.char_end - u.char_start
+      if (span <= 0 || total <= 0) continue
+      const text = page.text.slice(u.char_start, u.char_end)
+      let pos = 0
+      for (const token of text.match(/\S+/g) ?? []) {
+        const idx = text.indexOf(token, pos)
+        if (idx < 0) continue
+        out.push({
+          start: u.start + (idx / total) * span,
+          end: u.start + ((idx + token.length) / total) * span,
+          charStart: u.char_start + idx,
+          charEnd: u.char_start + idx + token.length,
+        })
+        pos = idx + token.length
+      }
+    }
+    return out
+  }, [page, words, settings.readerHighlight])
+
+  const active = useMemo(() => activeUnit(displayUnits, time), [displayUnits, time])
 
   // Autoscroll active sentence to center while playing.
   useEffect(() => {
@@ -272,21 +312,21 @@ export function ReaderView({
 
   if (!book || !chapter || !page) return null
 
-  // Karaoke segments: sentence spans plus the plain text between them.
+  // Karaoke segments: highlight spans plus the plain text between them.
   const segments: { key: number; text: string; unit: number }[] = []
-  if (ready && words.length) {
+  if (ready && displayUnits.length) {
     let cursor = 0
-    words.forEach((w, i) => {
-      if (w.char_start < 0 || w.char_start < cursor) return
-      if (w.char_start > cursor) {
-        segments.push({ key: segments.length, text: page.text.slice(cursor, w.char_start), unit: -1 })
+    displayUnits.forEach((w, i) => {
+      if (w.charStart < 0 || w.charStart < cursor) return
+      if (w.charStart > cursor) {
+        segments.push({ key: segments.length, text: page.text.slice(cursor, w.charStart), unit: -1 })
       }
       segments.push({
         key: segments.length,
-        text: page.text.slice(w.char_start, w.char_end),
+        text: page.text.slice(w.charStart, w.charEnd),
         unit: i,
       })
-      cursor = w.char_end
+      cursor = w.charEnd
     })
     if (cursor < page.text.length) {
       segments.push({ key: segments.length, text: page.text.slice(cursor), unit: -1 })
@@ -377,33 +417,29 @@ export function ReaderView({
               <ChevronRight />
             </Button>
           </Hint>
-          {!ready && (
-            <>
-              <div className="mx-1 h-5 w-px shrink-0 bg-border" />
-              <Hint label="Paste from clipboard">
-                <Button variant="ghost" size="icon" className="rounded-full" onClick={pasteFromClipboard}>
-                  <ClipboardPaste />
-                </Button>
-              </Hint>
-              <Hint label="Clear page">
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="rounded-full text-destructive hover:text-destructive"
-                  onClick={clearPage}
-                >
-                  <Trash2 />
-                </Button>
-              </Hint>
-            </>
-          )}
+          <div className="mx-1 h-5 w-px shrink-0 bg-border" />
+          <Hint label="Paste from clipboard">
+            <Button variant="ghost" size="icon" className="rounded-full" onClick={pasteFromClipboard}>
+              <ClipboardPaste />
+            </Button>
+          </Hint>
+          <Hint label="Clear page">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="rounded-full text-destructive hover:text-destructive"
+              onClick={clearPage}
+            >
+              <Trash2 />
+            </Button>
+          </Hint>
         </div>
       </div>
 
       {ready ? (
         <div className="flex-1 overflow-y-auto px-6 py-10 sm:px-14">
           <p
-            className="mx-auto max-w-[680px] text-justify text-foreground/90"
+            className="mx-auto max-w-[680px] whitespace-pre-wrap text-justify text-foreground/90"
             style={{
               fontFamily: readerFontStack,
               fontSize: settings.readerFontSize,
@@ -420,7 +456,8 @@ export function ReaderView({
                   id={`sent-${seg.unit}`}
                   className={cn(
                     "rounded px-0.5 transition-colors",
-                    seg.unit === active && "bg-primary text-primary-foreground",
+                    seg.unit === active &&
+                      "bg-yellow-200 text-foreground dark:bg-yellow-300/25 dark:text-foreground",
                   )}
                 >
                   {seg.text}
@@ -528,7 +565,7 @@ export function ReaderView({
               </Button>
             </Hint>
             <span className="w-36 shrink-0 truncate text-xs text-muted-foreground">
-              {book.title} · {page.title}
+              {book.title} - {page.title}
             </span>
             <Slider
               className="flex-1"
@@ -541,6 +578,28 @@ export function ReaderView({
             <span className="min-w-20 shrink-0 text-center text-xs tabular-nums text-muted-foreground">
               {fmtTime(time)} / {fmtTime(duration)}
             </span>
+            <Hint label={muted ? "Unmute" : "Mute"}>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="rounded-full"
+                onClick={() => setMuted((m) => !m)}
+              >
+                {muted ? <VolumeX /> : <Volume2 />}
+              </Button>
+            </Hint>
+            <div className="w-20 shrink-0">
+              <Slider
+                min={0}
+                max={1}
+                step={0.05}
+                value={[muted ? 0 : volume]}
+                onValueChange={([v]) => {
+                  setMuted(false)
+                  setVolume(v)
+                }}
+              />
+            </div>
             <Hint label="Copy page text">
               <Button
                 variant="ghost"
@@ -549,6 +608,21 @@ export function ReaderView({
                 onClick={copy}
               >
                 <Copy />
+              </Button>
+            </Hint>
+            <Hint label="Regenerate audio">
+              <Button
+                variant="ghost"
+                size="icon"
+                className="rounded-full"
+                disabled={generating}
+                onClick={() => {
+                  generate().catch((err: unknown) =>
+                    setError(err instanceof Error ? err.message : String(err)),
+                  )
+                }}
+              >
+                {generating ? <LoaderCircle className="animate-spin" /> : <RefreshCw />}
               </Button>
             </Hint>
             <audio

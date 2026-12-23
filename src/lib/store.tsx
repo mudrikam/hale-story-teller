@@ -94,6 +94,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
         DEFAULT_SETTINGS.readerLineHeight,
       readerLetterSpacing:
         Number(map.get("readerLetterSpacing") ?? DEFAULT_SETTINGS.readerLetterSpacing) || 0,
+      readerHighlight: map.get("readerHighlight") ?? DEFAULT_SETTINGS.readerHighlight,
     };
     setSettings(next);
     return next;
