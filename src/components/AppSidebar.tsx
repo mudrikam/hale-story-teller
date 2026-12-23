@@ -17,7 +17,7 @@ import {
 } from "@/components/ui/sidebar"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { BookCover } from "@/components/BookCover"
-import { Hint, useContextMenu } from "@/components/inline"
+import { Hint, InlineRename, useContextMenu } from "@/components/inline"
 import { ConfirmDialog, ErrorDialog, NewBookDialog } from "@/components/dialogs"
 import { useLibrary } from "@/lib/store"
 import type { View } from "@/lib/nav"
@@ -32,11 +32,13 @@ export function AppSidebar({
   view: View
   navigate: (v: View) => void
 }) {
-  const { books, chapters, pages, createBook, addChapter, addPage, deleteBook, deleteChapter, deletePage } =
+  const { books, chapters, pages, createBook, addChapter, addPage, deleteBook, deleteChapter, deletePage, updatePageTitle } =
     useLibrary()
   const [newBookOpen, setNewBookOpen] = useState(false)
   const [confirm, setConfirm] = useState<ConfirmTarget | null>(null)
   const [error, setError] = useState<string | null>(null)
+  /** Page id that should enter rename mode right after the context-menu action. */
+  const [pendingRename, setPendingRename] = useState<number | null>(null)
   const { openMenu, menuNode } = useContextMenu()
 
   // Expanded books persist across sessions (localStorage), nothing auto-expands.
@@ -273,6 +275,10 @@ export function AppSidebar({
                                         onContextMenu={(e) =>
                                           openMenu(e, [
                                             {
+                                              label: "Rename page",
+                                              onSelect: () => setPendingRename(p.id),
+                                            },
+                                            {
                                               label: "Delete page",
                                               danger: true,
                                               onSelect: () =>
@@ -285,7 +291,14 @@ export function AppSidebar({
                                           ])
                                         }
                                       >
-                                        <span className="truncate">{p.title}</span>
+                                        <span className="truncate">
+                                          <InlineRename
+                                            value={p.title}
+                                            startEmpty={pendingRename === p.id}
+                                            onCommit={(t) => run(() => updatePageTitle(p.id, t))}
+                                            onDone={() => setPendingRename(null)}
+                                          />
+                                        </span>
                                       </div>
                                     ))}
                                     {chapterPages.length === 0 && (

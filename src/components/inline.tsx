@@ -34,6 +34,17 @@ export function InlineRename({
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState("")
 
+  // startEmpty must be CONSUMED whenever it flips true, not only at mount: the
+  // context-menu "Rename" action sets it on an already-mounted row, which used to
+  // silently do nothing (chapters only worked because their row mounts right after
+  // creation, while the flag was still true at first render).
+  useEffect(() => {
+    if (startEmpty) {
+      setDraft("")
+      setEditing(true)
+    }
+  }, [startEmpty])
+
   if (!editing) {
     return (
       <span className={cn("cursor-text", className)} onDoubleClick={(e) => {
