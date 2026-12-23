@@ -199,7 +199,7 @@ export function HomeView({ navigate }: { navigate: (v: View) => void }) {
                 className="shrink-0 rounded-full px-4"
                 onClick={(e) => {
                   e.stopPropagation()
-                  openBook(continueBook.book)
+                  openBook(continueBook.book, true)
                 }}
               >
                 Resume

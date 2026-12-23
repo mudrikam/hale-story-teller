@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react"
-import { ChevronLeft, ChevronRight, ClipboardPaste, Copy, LoaderCircle, Pause, Play, Plus, RefreshCw, Trash2, Volume2, VolumeX, Zap } from "lucide-react"
+import { ChevronLeft, ChevronRight, ClipboardPaste, Copy, LoaderCircle, Pause, Play, Plus, RefreshCw, SkipBack, Trash2, Volume2, VolumeX, Zap } from "lucide-react"
 import { convertFileSrc } from "@tauri-apps/api/core"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
@@ -590,6 +590,16 @@ export function ReaderView({
                 onClick={goPrev}
               >
                 <ChevronLeft />
+              </Button>
+            </Hint>
+            <Hint label="Skip to start">
+              <Button
+                variant="ghost"
+                size="icon"
+                className="rounded-full"
+                onClick={() => seek(0)}
+              >
+                <SkipBack />
               </Button>
             </Hint>
             <Hint label={playing ? "Pause" : "Play"}>
