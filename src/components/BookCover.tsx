@@ -31,13 +31,15 @@ export function BookCover({
   // Placeholder: deterministic generative art per title (offline, colorful, unique per book).
   return (
     <div aria-hidden className={cn("shrink-0 overflow-hidden", className)}>
-      <Avatar
-        size={160}
-        name={`${title}#${seed}`}
-        variant="marble"
-        square
-        colors={["#F6C177", "#EB6F92", "#31748F", "#9CCFD8", "#C4A7E7"]}
-      />
+      <div className="size-full [&>svg]:block [&>svg]:size-full">
+        <Avatar
+          size={160}
+          name={`${title}#${seed}`}
+          variant="marble"
+          square
+          colors={["#F6C177", "#EB6F92", "#31748F", "#9CCFD8", "#C4A7E7"]}
+        />
+      </div>
     </div>
   )
 }
