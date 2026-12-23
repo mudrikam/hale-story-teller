@@ -7,7 +7,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrig
 import { Slider } from "@/components/ui/slider"
 import { Textarea } from "@/components/ui/textarea"
 import { BookCover } from "@/components/BookCover"
-import { Hint } from "@/components/inline"
+import { Hint, InlineRename } from "@/components/inline"
 import { ErrorDialog } from "@/components/dialogs"
 import { useLibrary } from "@/lib/store"
 import { activeUnit, fmtTime, READER_FONTS } from "@/lib/story"
@@ -30,6 +30,7 @@ export function ReaderView({
     dataRoot,
     addPage,
     updatePageText,
+    updatePageTitle,
     getWords,
     refresh,
   } = useLibrary()
@@ -371,7 +372,7 @@ export function ReaderView({
         <div className="min-w-0">
           <div className="truncate text-sm font-semibold">{book.title}</div>
           <div className="truncate text-xs text-muted-foreground">
-            {chapter.title} - {page.title}
+            {chapter.title} - <InlineRename value={page.title} onCommit={(t) => updatePageTitle(page.id, t).catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)))} />
           </div>
         </div>
         <div className="ml-auto flex items-center gap-1">

@@ -31,15 +31,17 @@ export function BookView({
     addChapter,
     addPage,
     deleteChapter,
+    deletePage,
     updateBookTitle,
     updateBookDescription,
     updateChapterTitle,
+    updatePageTitle,
     setCover,
     setChapterCover,
   } = useLibrary()
   const book = books.find((b) => b.id === bookId)
   const [error, setError] = useState<string | null>(null)
-  const [confirm, setConfirm] = useState<{ id: number; title: string } | null>(null)
+  const [confirm, setConfirm] = useState<{ kind: "chapter" | "page"; id: number; title: string } | null>(null)
   const [editingDesc, setEditingDesc] = useState(false)
   const [descDraft, setDescDraft] = useState("")
   /** Chapter id that should open in rename mode right after creation. */
@@ -234,7 +236,7 @@ export function BookView({
                       {
                         label: "Delete chapter",
                         danger: true,
-                        onSelect: () => setConfirm({ id: chapter.id, title: chapter.title }),
+                        onSelect: () => setConfirm({ kind: "chapter", id: chapter.id, title: chapter.title }),
                       },
                     ])
                   }
@@ -310,6 +312,46 @@ export function BookView({
                       <BookOpen className="size-3.5" /> Open
                     </Button>
                   </div>
+                  {chapterPages.length > 0 && (
+                    <div className="mt-2 border-t pt-2">
+                      {chapterPages.map((p) => (
+                        <div
+                          key={p.id}
+                          className="group/page flex cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-xs hover:bg-accent"
+                          onClick={() => navigate({ name: "reader", bookId: book.id, chapterId: chapter.id, pageId: p.id })}
+                          onContextMenu={(e) =>
+                            openMenu(e, [
+                              {
+                                label: "Open page",
+                                onSelect: () =>
+                                  navigate({
+                                    name: "reader",
+                                    bookId: book.id,
+                                    chapterId: chapter.id,
+                                    pageId: p.id,
+                                  }),
+                              },
+                              {
+                                label: "Delete page",
+                                danger: true,
+                                onSelect: () => setConfirm({ kind: "page", id: p.id, title: p.title }),
+                              },
+                            ])
+                          }
+                        >
+                          <span className="min-w-0 flex-1 truncate">
+                            <InlineRename
+                              value={p.title}
+                              onCommit={(t) => run(() => updatePageTitle(p.id, t))}
+                            />
+                          </span>
+                          <span className="shrink-0 text-[10px] text-muted-foreground">
+                            {p.status === "ready" ? "ready" : "draft"}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )
             })}
@@ -325,7 +367,7 @@ export function BookView({
       <ConfirmDialog
         open={!!confirm}
         onOpenChange={(o) => !o && setConfirm(null)}
-        title="Delete chapter?"
+        title={confirm?.kind === "page" ? "Delete page?" : "Delete chapter?"}
         description={
           confirm
             ? `"${confirm.title}" will be permanently removed. This action cannot be undone.`
@@ -335,6 +377,10 @@ export function BookView({
           if (!confirm) return
           const target = confirm
           setConfirm(null)
+          if (target.kind === "page") {
+            run(() => deletePage(target.id))
+            return
+          }
           run(() => deleteChapter(target.id))
         }}
       />
