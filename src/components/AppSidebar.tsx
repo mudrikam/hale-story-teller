@@ -150,15 +150,15 @@ export function AppSidebar({
                 return (
                   <Collapsible key={book.id} defaultOpen className="group/collapsible">
                     <SidebarMenuItem>
-                      <div className="group/row flex items-center gap-0.5 pr-1">
+                      <div className="group/row flex items-center gap-0.5">
                         <CollapsibleTrigger asChild>
                           <Button
                             variant="ghost"
                             size="icon-xs"
-                            className="shrink-0 rounded-full"
+                            className="size-5 shrink-0 rounded-full"
                             aria-label="Toggle chapters"
                           >
-                            <ChevronRight className="transition-transform group-data-[state=open]/collapsible:rotate-90" />
+                            <ChevronRight className="size-3 transition-transform group-data-[state=open]/collapsible:rotate-90" />
                           </Button>
                         </CollapsibleTrigger>
                         <div
@@ -190,13 +190,13 @@ export function AppSidebar({
                           variant="ghost"
                           size="icon-xs"
                           title="New chapter"
-                          className="shrink-0 rounded-full group-data-[collapsible=icon]:hidden"
+                          className="size-5 shrink-0 rounded-full group-data-[collapsible=icon]:hidden"
                           onClick={(e) => {
                             e.stopPropagation()
                             newChapter(book)
                           }}
                         >
-                          <Plus />
+                          <Plus className="size-3" />
                         </Button>
                       </div>
                       <CollapsibleContent>
