@@ -76,6 +76,20 @@ export function ReaderView({
     }
   }, [volume, muted, ready])
 
+  // Smooth karaoke tracking: `timeupdate` fires only ~4x/s (short words get skipped),
+  // so while playing we sample currentTime every animation frame instead.
+  useEffect(() => {
+    if (!playing) return
+    let raf = 0
+    const tick = () => {
+      const a = audioRef.current
+      if (a) setTime(a.currentTime)
+      raf = requestAnimationFrame(tick)
+    }
+    raf = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(raf)
+  }, [playing])
+
   const readerFontStack = READER_FONTS[settings.readerFontFamily]?.stack ?? READER_FONTS.georgia.stack
 
   const pasteFromClipboard = () => {
