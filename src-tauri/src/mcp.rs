@@ -213,7 +213,7 @@ fn op_delete_book(args: &Value) -> Result<Value, String> {
 fn op_get_stats(args: &Value) -> Result<Value, String> {
     let book_id = arg_i64(args, "book_id")?;
     let conn = db()?;
-    query_json(
+    let rows = query_json(
         &conn,
         r#"SELECT b.title,
                   (SELECT COUNT(*) FROM chapters c WHERE c.book_id = b.id) AS chapters,
@@ -226,7 +226,8 @@ fn op_get_stats(args: &Value) -> Result<Value, String> {
                   (SELECT COUNT(*) FROM characters ch WHERE ch.book_id = b.id) AS characters
            FROM books b WHERE b.id = ?"#,
         &[&book_id],
-    )
+    )?;
+    Ok(rows.get(0).cloned().unwrap_or(Value::Null))
 }
 
 fn op_add_chapter(args: &Value) -> Result<Value, String> {
@@ -310,11 +311,12 @@ fn op_list_pages(args: &Value) -> Result<Value, String> {
 fn op_get_page(args: &Value) -> Result<Value, String> {
     let page_id = arg_i64(args, "page_id")?;
     let conn = db()?;
-    query_json(
+    let rows = query_json(
         &conn,
         "SELECT id, chapter_id, idx, title, text, status, duration, audio_path FROM pages WHERE id = ?",
         &[&page_id],
-    )
+    )?;
+    Ok(rows.get(0).cloned().unwrap_or(Value::Null))
 }
 
 fn fts_sync_update(conn: &rusqlite::Connection, page_id: i64) -> Result<(), String> {
