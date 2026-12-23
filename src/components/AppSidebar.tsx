@@ -39,6 +39,28 @@ export function AppSidebar({
   const [error, setError] = useState<string | null>(null)
   const { openMenu, menuNode } = useContextMenu()
 
+  // Expanded books persist across sessions (localStorage), nothing auto-expands.
+  const [openBooks, setOpenBooks] = useState<Set<number>>(() => {
+    try {
+      return new Set(JSON.parse(localStorage.getItem("hst.sidebar.open") ?? "[]") as number[])
+    } catch {
+      return new Set<number>()
+    }
+  })
+  const toggleBook = (id: number, open: boolean) => {
+    setOpenBooks((prevSet) => {
+      const nextSet = new Set(prevSet)
+      if (open) nextSet.add(id)
+      else nextSet.delete(id)
+      try {
+        localStorage.setItem("hst.sidebar.open", JSON.stringify([...nextSet]))
+      } catch {
+        /* persistence is best-effort; UI state still works this session */
+      }
+      return nextSet
+    })
+  }
+
   const run = (fn: () => Promise<unknown>) => {
     fn().catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)))
   }
@@ -141,7 +163,12 @@ export function AppSidebar({
                 const isCurrent =
                   (view.name === "book" || view.name === "reader") && view.bookId === book.id
                 return (
-                  <Collapsible key={book.id} defaultOpen className="group/collapsible">
+                  <Collapsible
+                    key={book.id}
+                    open={openBooks.has(book.id)}
+                    onOpenChange={(o) => toggleBook(book.id, o)}
+                    className="group/collapsible"
+                  >
                     <SidebarMenuItem>
                       <div className="flex items-center gap-0.5">
                         <CollapsibleTrigger asChild>
