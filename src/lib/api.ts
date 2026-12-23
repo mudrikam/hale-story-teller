@@ -119,6 +119,8 @@ export const api = {
   deleteCharacter: (id: number) => call<void>("delete_character", { id }),
   setCharacterPortrait: (characterId: number, srcPath: string) =>
     call<string>("set_character_portrait", { characterId, srcPath }),
+  getMcpInfo: () =>
+    call<{ exe_path: string; exe_found: boolean; db_path: string; data_root: string; config: Record<string, unknown> }>("mcp_info"),
   downloadModel: (url: string) => call<string>("download_model", { url }),
   modelExists: () => call<boolean>("model_exists"),
   searchPages: (query: string) => call<SearchHit[]>("search_pages", { query }),

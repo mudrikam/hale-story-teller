@@ -421,6 +421,44 @@ pub fn model_exists_impl(state: &AppState) -> Result<bool, String> {
         && layout.join("tokenizer.json").is_file())
 }
 
+/// Info for the Settings "MCP Server" card: where the sidecar binary is, the
+/// data paths it serves, and a ready-to-paste Hermes config.
+#[tauri::command]
+pub fn mcp_info(state: State<AppState>) -> Result<serde_json::Value, String> {
+    let root = data_root(&state)?;
+    let db = root.join("hale-story.db");
+    let exe_dir = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(|p| p.to_path_buf()));
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    if let Some(dir) = &exe_dir {
+        candidates.push(dir.join("hale-story-mcp.exe"));
+        candidates.push(dir.join("mcp-server/hale-story-mcp.exe"));
+        // Dev layout: src-tauri/target/debug -> repo root/mcp-server/target/release
+        if let Some(repo) = dir.parent().and_then(|p| p.parent()).and_then(|p| p.parent()) {
+            candidates.push(repo.join("mcp-server/target/release/hale-story-mcp.exe"));
+        }
+    }
+    let found = candidates.iter().find(|c| c.is_file());
+    let exe_path = found
+        .map(|p| p.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "hale-story-mcp.exe (not found - run cargo build --release in mcp-server/)".into());
+    let config = json!({
+        "hale-story": {
+            "command": exe_path,
+            "args": [],
+            "env": { "HALE_DATA_ROOT": root.to_string_lossy() }
+        }
+    });
+    Ok(json!({
+        "exe_path": exe_path,
+        "exe_found": found.is_some(),
+        "db_path": db.to_string_lossy(),
+        "data_root": root.to_string_lossy(),
+        "config": config,
+    }))
+}
+
 #[tauri::command]
 pub fn model_exists(state: State<AppState>) -> Result<bool, String> {
     model_exists_impl(&state)

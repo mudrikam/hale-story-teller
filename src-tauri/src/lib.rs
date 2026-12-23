@@ -51,6 +51,7 @@ pub fn run() {
             commands::update_character,
             commands::delete_character,
             commands::set_character_portrait,
+            commands::mcp_info,
             commands::update_book_title,
             commands::update_book_description,
             commands::update_chapter_title,

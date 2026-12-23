@@ -1,6 +1,7 @@
-import { useState } from "react"
-import { FolderOpen } from "lucide-react"
+import { useEffect, useState } from "react"
+import { Copy, FolderOpen } from "lucide-react"
 import { openPath } from "@tauri-apps/plugin-opener"
+import { api } from "@/lib/api"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Slider } from "@/components/ui/slider"
 import { Button } from "@/components/ui/button"
@@ -17,9 +18,24 @@ const THEMES: { value: Theme; label: string }[] = [
 ]
 
 export function SettingsView() {
-  const { settings, setSetting, dataRoot, modelReady } = useLibrary()
+  const { settings, setSetting, dataRoot, modelReady, refresh } = useLibrary()
   const { theme, setTheme } = useTheme()
   const [error, setError] = useState<string | null>(null)
+  const [mcpInfo, setMcpInfo] = useState<{
+    exe_path: string
+    exe_found: boolean
+    db_path: string
+    data_root: string
+    config: Record<string, unknown>
+  } | null>(null)
+  const [copied, setCopied] = useState(false)
+
+  useEffect(() => {
+    api
+      .getMcpInfo()
+      .then(setMcpInfo)
+      .catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)))
+  }, [refresh])
 
   const run = (fn: () => Promise<unknown>) => {
     fn().catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)))
@@ -263,6 +279,55 @@ export function SettingsView() {
                     {modelReady ? "Downloaded and ready (WebGPU)" : "Not downloaded yet"}
                   </div>
                 </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>MCP Server</CardTitle>
+              <CardDescription>
+                Let AI agents (Hermes, Claude, etc.) manage this library: books, chapters, pages, characters.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="flex items-center justify-between gap-4">
+                <div className="min-w-0">
+                  <div className="text-sm font-medium">Status</div>
+                  <div className="truncate text-xs text-muted-foreground">
+                    {mcpInfo
+                      ? mcpInfo.exe_found
+                        ? "Ready - binary found"
+                        : "Binary not built yet (cargo build --release in mcp-server/)"
+                      : "Loading..."}
+                  </div>
+                  <div className="mt-1 truncate text-xs text-muted-foreground">{mcpInfo?.exe_path}</div>
+                </div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="shrink-0 rounded-full"
+                  onClick={() => {
+                    if (!mcpInfo) return
+                    const json = JSON.stringify(mcpInfo.config, null, 2)
+                    navigator.clipboard.writeText(json).then(
+                      () => setCopied(true),
+                      () => setError("Clipboard access failed"),
+                    )
+                    setTimeout(() => setCopied(false), 1500)
+                  }}
+                >
+                  <Copy /> {copied ? "Copied" : "Copy config"}
+                </Button>
+              </div>
+              {mcpInfo && (
+                <pre className="max-h-40 overflow-auto rounded-md bg-muted/50 p-3 text-xs leading-relaxed">
+                  {JSON.stringify(mcpInfo.config, null, 2)}
+                </pre>
+              )}
+              <div className="text-xs text-muted-foreground">
+                Paste the config into your MCP client (e.g. Hermes profile settings - add a plain MCP
+                server with this command). The agent gets {25} tools to read and write the library.
               </div>
             </CardContent>
           </Card>
