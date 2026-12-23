@@ -568,7 +568,7 @@ export function ReaderView({
               </Button>
             </Hint>
             <span className="w-36 shrink-0 truncate text-xs text-muted-foreground">
-              {book.title} - {page.title}
+              {generating && genProgress ? genProgress : `${book.title} - ${page.title}`}
             </span>
             <Slider
               className="flex-1"
