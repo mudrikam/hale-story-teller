@@ -1,6 +1,5 @@
 import { useState } from "react"
-import { LoaderCircle, Moon, Sun } from "lucide-react"
-import { Button } from "@/components/ui/button"
+import { LoaderCircle } from "lucide-react"
 import { Separator } from "@/components/ui/separator"
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar"
 import { TooltipProvider } from "@/components/ui/tooltip"
@@ -11,12 +10,11 @@ import { ReaderView } from "@/components/ReaderView"
 import { SearchView } from "@/components/SearchView"
 import { SettingsView } from "@/components/SettingsView"
 import { SetupWizard } from "@/components/SetupWizard"
-import { useTheme } from "@/lib/theme"
 import { useLibrary } from "@/lib/store"
 import type { View } from "@/lib/nav"
 
 const TITLES: Record<View["name"], string> = {
-  home: "Your Library",
+  home: "Library",
   book: "Book",
   reader: "Reader",
   search: "Search",
@@ -25,7 +23,6 @@ const TITLES: Record<View["name"], string> = {
 
 function Shell() {
   const [view, setView] = useState<View>({ name: "home" })
-  const { resolvedTheme, setTheme } = useTheme()
 
   const navigate = (v: View) => setView(v)
 
@@ -40,15 +37,6 @@ function Shell() {
               <Separator orientation="vertical" className="!h-4" />
               <h1 className="text-sm font-semibold">{TITLES[view.name]}</h1>
             </div>
-            <Button
-              variant="ghost"
-              size="icon"
-              title={resolvedTheme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-              className="rounded-full"
-              onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
-            >
-              {resolvedTheme === "dark" ? <Sun /> : <Moon />}
-            </Button>
           </header>
           <main className="min-h-0 flex-1 overflow-hidden">
             {view.name === "home" && <HomeView navigate={navigate} />}

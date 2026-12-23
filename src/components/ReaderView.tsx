@@ -233,8 +233,6 @@ export function ReaderView({
 
   if (!book || !chapter || !page) return null
 
-  const status = generating ? "generating" : page.status
-
   // Karaoke segments: sentence spans plus the plain text between them.
   const segments: { key: number; text: string; unit: number }[] = []
   if (ready && words.length) {
@@ -268,26 +266,15 @@ export function ReaderView({
         <div className="min-w-0">
           <div className="truncate text-sm font-semibold">{book.title}</div>
           <div className="truncate text-xs text-muted-foreground">
-            {chapter.title} · {page.title}
+            {chapter.title} - {page.title}
           </div>
         </div>
-        <span
-          className={cn(
-            "ml-2 shrink-0 rounded-full px-2.5 py-0.5 text-[10.5px] font-medium",
-            status === "ready" && "bg-green-600 text-white",
-            status === "generating" && "bg-amber-500 text-white",
-            status === "draft" && "bg-muted text-muted-foreground",
-            status === "error" && "bg-destructive text-white",
-          )}
-        >
-          {status}
-        </span>
       </div>
 
       {ready ? (
-        <div className="flex-1 overflow-y-auto px-6 py-8 sm:px-14">
+        <div className="flex-1 overflow-y-auto px-6 py-10 sm:px-14">
           <p
-            className="mx-auto max-w-3xl text-justify text-[17px] leading-[1.85]"
+            className="mx-auto max-w-[680px] text-justify text-[17.5px] leading-[1.92] text-foreground/90"
             style={{ fontFamily: "Georgia, 'Times New Roman', serif" }}
           >
             {segments.map((seg) =>
@@ -309,11 +296,13 @@ export function ReaderView({
           </p>
         </div>
       ) : (
-        <div className="flex-1 overflow-y-auto px-6 py-8">
-          <div className="mx-auto max-w-3xl">
-            <p className="mb-3 text-center font-serif text-sm italic text-muted-foreground">
-              This page is empty. Paste your story here, then generate.
-            </p>
+        <div className="flex-1 overflow-y-auto px-6 py-10">
+          <div className="mx-auto max-w-[680px]">
+            {!draft.trim() && (
+              <p className="mb-4 text-center font-serif text-sm italic text-muted-foreground">
+                This page is empty. Paste your story here, then generate.
+              </p>
+            )}
             <Textarea
               placeholder="Paste your story here..."
               value={draft}
@@ -321,18 +310,18 @@ export function ReaderView({
                 draftDirty.current = true
                 setDraft(e.target.value)
               }}
-              className="min-h-72 font-serif text-[15px] leading-relaxed"
+              className="min-h-80 resize-none border-border/70 bg-background font-serif text-[16px] leading-[1.9]"
             />
           </div>
         </div>
       )}
 
       {/* Player bar (sticky bottom): generate-or-player. */}
-      <div className="flex shrink-0 items-center gap-3 border-t bg-card px-5 py-3">
+      <div className="flex shrink-0 items-center gap-3 border-t bg-card px-6 py-3">
         {ready ? (
           <>
             <Button
-              variant="outline"
+              variant="ghost"
               size="icon"
               title="Previous page"
               className="rounded-full"
@@ -344,13 +333,13 @@ export function ReaderView({
             <Button
               size="icon"
               title={playing ? "Pause" : "Play"}
-              className="size-11 rounded-full"
+              className="size-10 rounded-full"
               onClick={togglePlay}
             >
               {playing ? <Pause /> : <Play />}
             </Button>
             <Button
-              variant="outline"
+              variant="ghost"
               size="icon"
               title="Next page"
               className="rounded-full"
@@ -373,7 +362,7 @@ export function ReaderView({
               {fmtTime(time)} / {fmtTime(duration)}
             </span>
             <Button
-              variant="outline"
+              variant="ghost"
               size="icon"
               title="Copy page text"
               className="rounded-full"
@@ -420,7 +409,7 @@ export function ReaderView({
               {generating ? <LoaderCircle className="animate-spin" /> : <Zap />} Generate
             </Button>
             <span className="truncate text-xs text-muted-foreground">
-              {book.title} · {page.title} ({status})
+              {book.title} - {page.title}
             </span>
             <span className="ml-auto shrink-0 text-xs tabular-nums text-muted-foreground">
               0:00 / 0:00

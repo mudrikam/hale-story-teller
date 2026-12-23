@@ -14,7 +14,8 @@
       {
         "title": "Hale Story Teller",
         "width": 1200,
-        "height": 760
+        "height": 760,
+        "center": true
       }
     ],
     "security": {

@@ -13,6 +13,15 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        // Serves <data_root>/engine to the WebView. Browser fetch() cannot read local
+        // paths like Z:/..., so transformers.js loads model/tokenizer files over
+        // http://hale-engine.localhost/... (Windows scheme form) - fully local, no HF.
+        .register_asynchronous_uri_scheme_protocol("hale-engine", |ctx, request, responder| {
+            let app = ctx.app_handle().clone();
+            std::thread::spawn(move || {
+                responder.respond(serve_engine_file(&app, &request));
+            });
+        })
         .setup(|app| {
             app.manage(AppState {
                 db: Mutex::new(None),
@@ -70,4 +79,125 @@ fn restore_data_root(app: &tauri::App, root: &std::path::Path) -> Result<(), Str
     *state.db.lock().map_err(|e| e.to_string())? = Some(conn);
     *state.data_root.lock().map_err(|e| e.to_string())? = Some(root.to_path_buf());
     Ok(())
+}
+
+/// Validates and decodes the engine-relative path from a hale-engine request.
+/// Rejects empty paths and anything escaping the engine folder.
+fn safe_engine_rel(raw: &str) -> Option<std::path::PathBuf> {
+    let rel = percent_decode(raw);
+    if rel.is_empty() {
+        return None;
+    }
+    let path = std::path::Path::new(&rel);
+    if path.components().any(|c| {
+        matches!(
+            c,
+            std::path::Component::ParentDir
+                | std::path::Component::RootDir
+                | std::path::Component::Prefix(_)
+        )
+    }) {
+        return None;
+    }
+    Some(path.to_path_buf())
+}
+
+fn serve_engine_file(
+    app: &tauri::AppHandle,
+    request: &tauri::http::Request<Vec<u8>>,
+) -> tauri::http::Response<Vec<u8>> {
+    let fail = |code: u16, msg: &str| {
+        tauri::http::Response::builder()
+            .status(code)
+            .header("Access-Control-Allow-Origin", "*")
+            .body(msg.as_bytes().to_vec())
+            .expect("static response body")
+    };
+    let state = app.state::<AppState>();
+    let root = match state.data_root.lock() {
+        Ok(guard) => match guard.clone() {
+            Some(root) => root,
+            None => return fail(503, "Data folder is not configured."),
+        },
+        Err(_) => return fail(500, "Internal state error."),
+    };
+    let Some(rel_path) = safe_engine_rel(request.uri().path().trim_start_matches('/')) else {
+        return fail(400, "Invalid engine file path.");
+    };
+    let full = root.join("engine").join(&rel_path);
+    match std::fs::read(&full) {
+        Ok(bytes) => tauri::http::Response::builder()
+            .status(200)
+            .header("Access-Control-Allow-Origin", "*")
+            .header("Content-Type", mime_for(&full))
+            .body(bytes)
+            .expect("valid response body"),
+        Err(_) => fail(
+            404,
+            &format!(
+                "Engine file not found: {} (engine folder: {})",
+                rel_path.display(),
+                root.join("engine").display()
+            ),
+        ),
+    }
+}
+
+fn percent_decode(s: &str) -> String {
+    let bytes = s.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            let hex = std::str::from_utf8(&bytes[i + 1..i + 3]).unwrap_or("");
+            if let Ok(v) = u8::from_str_radix(hex, 16) {
+                out.push(v);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+fn mime_for(path: &std::path::Path) -> &'static str {
+    match path.extension().and_then(|e| e.to_str()) {
+        Some("json") => "application/json",
+        Some("txt") => "text/plain",
+        _ => "application/octet-stream",
+    }
+}
+
+#[cfg(test)]
+mod protocol_tests {
+    use super::*;
+
+    #[test]
+    fn percent_decode_roundtrip() {
+        assert_eq!(
+            percent_decode("hexgrad/Kokoro-82M/tokenizer.json"),
+            "hexgrad/Kokoro-82M/tokenizer.json"
+        );
+        assert_eq!(percent_decode("a%20b"), "a b");
+        assert_eq!(percent_decode("bad%2"), "bad%2"); // truncated escape stays literal
+        assert_eq!(percent_decode("%zz"), "%zz"); // invalid hex stays literal
+    }
+
+    #[test]
+    fn engine_rel_rejects_traversal_and_empty() {
+        assert!(safe_engine_rel("hexgrad/Kokoro-82M/onnx/model.onnx").is_some());
+        assert!(safe_engine_rel("").is_none());
+        assert!(safe_engine_rel("../secret.txt").is_none());
+        assert!(safe_engine_rel("a/../../b").is_none());
+        assert!(safe_engine_rel("/abs").is_none());
+    }
+
+    #[test]
+    fn mime_matches_known_extensions() {
+        assert_eq!(mime_for(std::path::Path::new("x/tokenizer.json")), "application/json");
+        assert_eq!(mime_for(std::path::Path::new("x/notes.txt")), "text/plain");
+        assert_eq!(mime_for(std::path::Path::new("x/model.onnx")), "application/octet-stream");
+    }
 }

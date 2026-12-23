@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { BookOpen, ChevronRight, Home, MoreHorizontal, Plus, Search, Settings } from "lucide-react"
+import { BookOpen, ChevronRight, Home, Plus, Search, Settings } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import {
@@ -14,60 +14,16 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarMenuSub,
-  SidebarMenuSubButton,
   SidebarMenuSubItem,
 } from "@/components/ui/sidebar"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
-import { EditNodeDialog, ErrorDialog, NewBookDialog } from "@/components/dialogs"
+import { InlineRename, StatusDot, useContextMenu } from "@/components/inline"
+import { ConfirmDialog, ErrorDialog, NewBookDialog } from "@/components/dialogs"
 import { useLibrary } from "@/lib/store"
 import type { View } from "@/lib/nav"
 import type { Book, Chapter } from "@/lib/api"
 
-type EditTarget =
-  | { kind: "book"; bookId: number; title: string }
-  | { kind: "chapter"; bookId: number; chapterId: number; title: string }
-  | { kind: "page"; chapterId: number; pageId: number; title: string }
-
-function RowActions({
-  onAdd,
-  onEdit,
-  addTitle,
-}: {
-  onAdd?: () => void
-  onEdit: () => void
-  addTitle?: string
-}) {
-  return (
-    <span className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover/row:opacity-100 group-data-[collapsible=icon]:hidden">
-      {onAdd && (
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          title={addTitle}
-          className="rounded-full"
-          onClick={(e) => {
-            e.stopPropagation()
-            onAdd()
-          }}
-        >
-          <Plus />
-        </Button>
-      )}
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        title="Rename or delete"
-        className="rounded-full"
-        onClick={(e) => {
-          e.stopPropagation()
-          onEdit()
-        }}
-      >
-        <MoreHorizontal />
-      </Button>
-    </span>
-  )
-}
+type ConfirmTarget = { kind: "book" | "chapter" | "page"; id: number; title: string }
 
 export function AppSidebar({
   view,
@@ -83,14 +39,17 @@ export function AppSidebar({
     createBook,
     addChapter,
     addPage,
+    updateBookTitle,
+    updateChapterTitle,
     updatePageTitle,
     deleteBook,
     deleteChapter,
     deletePage,
   } = useLibrary()
   const [newBookOpen, setNewBookOpen] = useState(false)
-  const [edit, setEdit] = useState<EditTarget | null>(null)
+  const [confirm, setConfirm] = useState<ConfirmTarget | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const { openMenu, menuNode } = useContextMenu()
 
   const run = (fn: () => Promise<unknown>) => {
     fn().catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)))
@@ -107,41 +66,39 @@ export function AppSidebar({
       openPage(book.id, chapter.id, page.id)
       return
     }
+    // Empty chapter: the click lands on a fresh page, ready to write.
     run(async () => {
-      const created = await addPage(chapter.id)
+      const count = pages.filter((p) => p.chapter_id === chapter.id).length
+      const created = await addPage(chapter.id, `Page ${count + 1}`)
       openPage(book.id, chapter.id, created.id)
     })
   }
 
-  const handleDelete = (target: EditTarget) => {
-    if (target.kind === "book") {
-      run(async () => {
-        await deleteBook(target.bookId)
-        if (view.name === "book" || view.name === "reader") {
-          if (view.bookId === target.bookId) navigate({ name: "home" })
-        }
-      })
-    } else if (target.kind === "chapter") {
-      run(async () => {
-        await deleteChapter(target.chapterId)
-        if (view.name === "reader" && view.chapterId === target.chapterId) {
-          navigate({ name: "book", bookId: target.bookId })
-        }
-      })
-    } else {
-      run(async () => {
-        await deletePage(target.pageId)
-        if (view.name === "reader" && view.pageId === target.pageId) {
-          navigate({ name: "home" })
-        }
-      })
+  const openBook = (book: Book) => {
+    const chapter = chapters.filter((c) => c.book_id === book.id).sort((a, b) => a.idx - b.idx)[0]
+    if (chapter) {
+      openChapter(book, chapter)
+      return
     }
+    run(async () => {
+      const ch = await addChapter(book.id, "Chapter 1")
+      openChapter(book, ch)
+    })
   }
 
-  const handleSave = (target: EditTarget, newTitle: string) => {
-    if (target.kind !== "page") return
-    run(() => updatePageTitle(target.pageId, newTitle))
-  }
+  const newChapter = (book: Book) =>
+    run(async () => {
+      const bookChapters = chapters.filter((c) => c.book_id === book.id)
+      const ch = await addChapter(book.id, `Chapter ${bookChapters.length + 1}`)
+      openChapter(book, ch)
+    })
+
+  const newPage = (book: Book, chapter: Chapter) =>
+    run(async () => {
+      const count = pages.filter((p) => p.chapter_id === chapter.id).length
+      const created = await addPage(chapter.id, `Page ${count + 1}`)
+      openPage(book.id, chapter.id, created.id)
+    })
 
   const menu = [
     { label: "Home", icon: Home, active: view.name === "home", go: () => navigate({ name: "home" }) },
@@ -195,38 +152,52 @@ export function AppSidebar({
                     <SidebarMenuItem>
                       <div className="group/row flex items-center gap-0.5 pr-1">
                         <CollapsibleTrigger asChild>
-                          <SidebarMenuButton tooltip={book.title} className="flex-1">
+                          <Button
+                            variant="ghost"
+                            size="icon-xs"
+                            className="shrink-0 rounded-full"
+                            aria-label="Toggle chapters"
+                          >
                             <ChevronRight className="transition-transform group-data-[state=open]/collapsible:rotate-90" />
-                            <BookOpen />
-                            <span
-                              className="truncate"
-                              onClick={(e) => {
-                                e.stopPropagation()
-                                navigate({ name: "book", bookId: book.id })
-                              }}
-                            >
-                              {book.title}
-                            </span>
-                            <span className="ml-auto text-[10px] text-muted-foreground">
-                              {pageCount}
-                            </span>
-                          </SidebarMenuButton>
+                          </Button>
                         </CollapsibleTrigger>
-                        <RowActions
-                          addTitle="New Chapter"
-                          onAdd={() =>
-                            run(async () => {
-                              const ch = await addChapter(
-                                book.id,
-                                `Chapter ${bookChapters.length + 1}`,
-                              )
-                              openChapter(book, ch)
-                            })
+                        <div
+                          className="flex w-full min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-1 hover:bg-accent"
+                          onClick={() => openBook(book)}
+                          onContextMenu={(e) =>
+                            openMenu(e, [
+                              { label: "New chapter", onSelect: () => newChapter(book) },
+                              {
+                                label: "Delete book",
+                                danger: true,
+                                onSelect: () =>
+                                  setConfirm({ kind: "book", id: book.id, title: book.title }),
+                              },
+                            ])
                           }
-                          onEdit={() =>
-                            setEdit({ kind: "book", bookId: book.id, title: book.title })
-                          }
-                        />
+                        >
+                          <BookOpen className="size-3.5 shrink-0 text-muted-foreground" />
+                          <InlineRename
+                            className="truncate text-sm"
+                            value={book.title}
+                            onCommit={(t) => run(() => updateBookTitle(book.id, t))}
+                          />
+                          <span className="ml-auto shrink-0 text-[10px] tabular-nums text-muted-foreground">
+                            {pageCount}
+                          </span>
+                        </div>
+                        <Button
+                          variant="ghost"
+                          size="icon-xs"
+                          title="New chapter"
+                          className="shrink-0 rounded-full group-data-[collapsible=icon]:hidden"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            newChapter(book)
+                          }}
+                        >
+                          <Plus />
+                        </Button>
                       </div>
                       <CollapsibleContent>
                         <SidebarMenuSub>
@@ -239,72 +210,89 @@ export function AppSidebar({
                                 <SidebarMenuSubItem>
                                   <div className="group/row flex items-center gap-0.5">
                                     <CollapsibleTrigger asChild>
-                                      <SidebarMenuSubButton className="flex-1 cursor-pointer">
+                                      <Button
+                                        variant="ghost"
+                                        size="icon-xs"
+                                        className="size-5 shrink-0 rounded-full"
+                                        aria-label="Toggle pages"
+                                      >
                                         <ChevronRight className="size-3 transition-transform group-data-[state=open]/collapsible:rotate-90" />
-                                        <span className="truncate">{chapter.title}</span>
-                                      </SidebarMenuSubButton>
+                                      </Button>
                                     </CollapsibleTrigger>
-                                    <RowActions
-                                      addTitle="New Page"
-                                      onAdd={() =>
-                                        run(async () => {
-                                          const p = await addPage(chapter.id)
-                                          openPage(book.id, chapter.id, p.id)
-                                        })
+                                    <div
+                                      className="flex w-full min-w-0 flex-1 cursor-pointer items-center rounded-md px-1.5 py-0.5 hover:bg-accent"
+                                      onClick={() => openChapter(book, chapter)}
+                                      onContextMenu={(e) =>
+                                        openMenu(e, [
+                                          { label: "New page", onSelect: () => newPage(book, chapter) },
+                                          {
+                                            label: "Delete chapter",
+                                            danger: true,
+                                            onSelect: () =>
+                                              setConfirm({
+                                                kind: "chapter",
+                                                id: chapter.id,
+                                                title: chapter.title,
+                                              }),
+                                          },
+                                        ])
                                       }
-                                      onEdit={() =>
-                                        setEdit({
-                                          kind: "chapter",
-                                          bookId: book.id,
-                                          chapterId: chapter.id,
-                                          title: chapter.title,
-                                        })
-                                      }
-                                    />
+                                    >
+                                      <InlineRename
+                                        className="truncate text-[13px]"
+                                        value={chapter.title}
+                                        onCommit={(t) => run(() => updateChapterTitle(chapter.id, t))}
+                                      />
+                                      <span className="ml-auto shrink-0 pl-1 text-[10px] text-muted-foreground">
+                                        {chapterPages.length}
+                                      </span>
+                                    </div>
+                                    <Button
+                                      variant="ghost"
+                                      size="icon-xs"
+                                      title="New page"
+                                      className="size-5 shrink-0 rounded-full group-data-[collapsible=icon]:hidden"
+                                      onClick={(e) => {
+                                        e.stopPropagation()
+                                        newPage(book, chapter)
+                                      }}
+                                    >
+                                      <Plus className="size-3" />
+                                    </Button>
                                   </div>
                                   <CollapsibleContent>
                                     <SidebarMenuSub>
                                       {chapterPages.map((page) => (
                                         <SidebarMenuSubItem key={page.id}>
-                                          <div className="group/row flex items-center gap-0.5">
-                                            <SidebarMenuSubButton
-                                              isActive={
-                                                view.name === "reader" && view.pageId === page.id
-                                              }
-                                              className="flex-1 cursor-pointer"
-                                              onClick={() =>
-                                                openPage(book.id, chapter.id, page.id)
-                                              }
-                                            >
-                                              <span className="truncate">{page.title}</span>
-                                              <span
-                                                className={cn(
-                                                  "ml-auto text-[10px] font-medium",
-                                                  page.status === "ready"
-                                                    ? "text-green-600 dark:text-green-400"
-                                                    : "text-muted-foreground",
-                                                )}
-                                              >
-                                                {page.status}
-                                              </span>
-                                            </SidebarMenuSubButton>
-                                            <RowActions
-                                              addTitle="New Page"
-                                              onAdd={() =>
-                                                run(async () => {
-                                                  const p = await addPage(chapter.id)
-                                                  openPage(book.id, chapter.id, p.id)
-                                                })
-                                              }
-                                              onEdit={() =>
-                                                setEdit({
-                                                  kind: "page",
-                                                  chapterId: chapter.id,
-                                                  pageId: page.id,
-                                                  title: page.title,
-                                                })
-                                              }
+                                          <div
+                                            className={cn(
+                                              "flex cursor-pointer items-center gap-2 rounded-md px-2 py-0.5 pl-6 hover:bg-accent",
+                                              view.name === "reader" && view.pageId === page.id && "bg-accent",
+                                            )}
+                                            onClick={() => openPage(book.id, chapter.id, page.id)}
+                                            onContextMenu={(e) =>
+                                              openMenu(e, [
+                                                {
+                                                  label: "Delete page",
+                                                  danger: true,
+                                                  onSelect: () =>
+                                                    setConfirm({
+                                                      kind: "page",
+                                                      id: page.id,
+                                                      title: page.title,
+                                                    }),
+                                                },
+                                              ])
+                                            }
+                                          >
+                                            <InlineRename
+                                              className="truncate text-xs"
+                                              value={page.title}
+                                              onCommit={(t) => run(() => updatePageTitle(page.id, t))}
                                             />
+                                            <span className="ml-auto shrink-0">
+                                              <StatusDot ready={page.status === "ready"} />
+                                            </span>
                                           </div>
                                         </SidebarMenuSubItem>
                                       ))}
@@ -344,20 +332,51 @@ export function AppSidebar({
         onCreate={(title, author) =>
           run(async () => {
             const book = await createBook(title, author)
-            navigate({ name: "book", bookId: book.id })
+            openBook(book)
           })
         }
       />
-      <EditNodeDialog
-        kind={edit?.kind ?? "book"}
-        title={edit?.title ?? ""}
-        open={!!edit}
-        canRename={edit?.kind === "page"}
-        onOpenChange={(o) => !o && setEdit(null)}
-        onSave={(t) => edit && handleSave(edit, t)}
-        onDelete={() => edit && handleDelete(edit)}
+      <ConfirmDialog
+        open={!!confirm}
+        onOpenChange={(o) => !o && setConfirm(null)}
+        title={
+          confirm?.kind === "book"
+            ? "Delete book?"
+            : confirm?.kind === "chapter"
+              ? "Delete chapter?"
+              : "Delete page?"
+        }
+        description={
+          confirm
+            ? `"${confirm.title}" will be permanently removed. This action cannot be undone.`
+            : ""
+        }
+        onConfirm={() => {
+          if (!confirm) return
+          const target = confirm
+          setConfirm(null)
+          run(async () => {
+            if (target.kind === "book") {
+              await deleteBook(target.id)
+              if ((view.name === "book" || view.name === "reader") && view.bookId === target.id) {
+                navigate({ name: "home" })
+              }
+            } else if (target.kind === "chapter") {
+              await deleteChapter(target.id)
+              if (view.name === "reader" && view.chapterId === target.id) {
+                navigate({ name: "home" })
+              }
+            } else {
+              await deletePage(target.id)
+              if (view.name === "reader" && view.pageId === target.id) {
+                navigate({ name: "home" })
+              }
+            }
+          })
+        }}
       />
       <ErrorDialog error={error} onOpenChange={(o) => !o && setError(null)} />
+      {menuNode}
     </Sidebar>
   )
 }

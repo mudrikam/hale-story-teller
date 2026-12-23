@@ -21,7 +21,7 @@ export function getTts(dataRoot: string): Promise<KokoroTTS> {
   return ttsPromise;
 }
 
-async function createTts(dataRoot: string): Promise<KokoroTTS> {
+async function createTts(_dataRoot: string): Promise<KokoroTTS> {
   if (!("gpu" in navigator)) {
     throw new Error("WebGPU is not available in this WebView. Kokoro inference requires WebGPU.");
   }
@@ -31,9 +31,17 @@ async function createTts(dataRoot: string): Promise<KokoroTTS> {
   }
   // kokoro-js re-exports the shared transformers.js env at runtime; its bundled .d.ts
   // only declares wasmPaths, so widen the type here.
-  const tEnv = env as unknown as { allowLocalModels: boolean; localModelPath: string };
+  const tEnv = env as unknown as {
+    allowLocalModels: boolean;
+    allowRemoteModels: boolean;
+    localModelPath: string;
+  };
   tEnv.allowLocalModels = true;
-  tEnv.localModelPath = `${dataRoot.replace(/[\\/]+$/, "")}/engine`;
+  // Fail-fast: a missing engine file must surface as a local-path error, never a
+  // silent Hugging Face download (browser fetch() cannot read Z:/ paths anyway).
+  tEnv.allowRemoteModels = false;
+  // Rust serves <data_root>/engine over the hale-engine protocol (see src-tauri/src/lib.rs).
+  tEnv.localModelPath = "http://hale-engine.localhost";
   return KokoroTTS.from_pretrained("hexgrad/Kokoro-82M", { dtype: "fp32", device: "webgpu" });
 }
 
