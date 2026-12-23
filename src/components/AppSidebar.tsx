@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { BookOpen, ChevronRight, Home, Plus, Search, Settings } from "lucide-react"
+import { ChevronRight, Home, Plus, Search, Settings } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import {
@@ -11,13 +11,13 @@ import {
   SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
-  SidebarMenuButton,
   SidebarMenuItem,
   SidebarMenuSub,
   SidebarMenuSubItem,
 } from "@/components/ui/sidebar"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
-import { Hint, InlineRename, StatusDot, useContextMenu } from "@/components/inline"
+import { BookCover } from "@/components/BookCover"
+import { Hint, useContextMenu } from "@/components/inline"
 import { ConfirmDialog, ErrorDialog, NewBookDialog } from "@/components/dialogs"
 import { useLibrary } from "@/lib/store"
 import type { View } from "@/lib/nav"
@@ -32,20 +32,8 @@ export function AppSidebar({
   view: View
   navigate: (v: View) => void
 }) {
-  const {
-    books,
-    chapters,
-    pages,
-    createBook,
-    addChapter,
-    addPage,
-    updateBookTitle,
-    updateChapterTitle,
-    updatePageTitle,
-    deleteBook,
-    deleteChapter,
-    deletePage,
-  } = useLibrary()
+  const { books, chapters, pages, createBook, addChapter, addPage, deleteBook, deleteChapter, deletePage } =
+    useLibrary()
   const [newBookOpen, setNewBookOpen] = useState(false)
   const [confirm, setConfirm] = useState<ConfirmTarget | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -81,15 +69,13 @@ export function AppSidebar({
   const newChapter = (book: Book) =>
     run(async () => {
       const bookChapters = chapters.filter((c) => c.book_id === book.id)
-      const ch = await addChapter(book.id, `Chapter ${bookChapters.length + 1}`)
-      openChapter(book, ch)
+      await addChapter(book.id, `Chapter ${bookChapters.length + 1}`)
     })
 
-  const newPage = (book: Book, chapter: Chapter) =>
+  const newPage = (chapter: Chapter) =>
     run(async () => {
       const count = pages.filter((p) => p.chapter_id === chapter.id).length
-      const created = await addPage(chapter.id, `Page ${count + 1}`)
-      openPage(book.id, chapter.id, created.id)
+      await addPage(chapter.id, `Page ${count + 1}`)
     })
 
   const menu = [
@@ -119,10 +105,17 @@ export function AppSidebar({
             <SidebarMenu>
               {menu.map((m) => (
                 <SidebarMenuItem key={m.label}>
-                  <SidebarMenuButton isActive={m.active} tooltip={m.label} onClick={m.go}>
-                    <m.icon />
+                  <button
+                    type="button"
+                    onClick={m.go}
+                    className={cn(
+                      "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-accent",
+                      m.active && "bg-accent font-medium",
+                    )}
+                  >
+                    <m.icon className="size-4 shrink-0 text-muted-foreground" />
                     <span>{m.label}</span>
-                  </SidebarMenuButton>
+                  </button>
                 </SidebarMenuItem>
               ))}
             </SidebarMenu>
@@ -145,10 +138,12 @@ export function AppSidebar({
                 const pageCount = pages.filter((p) =>
                   bookChapters.some((c) => c.id === p.chapter_id),
                 ).length
+                const isCurrent =
+                  (view.name === "book" || view.name === "reader") && view.bookId === book.id
                 return (
                   <Collapsible key={book.id} defaultOpen className="group/collapsible">
                     <SidebarMenuItem>
-                      <div className="group/row flex items-center gap-0.5">
+                      <div className="flex items-center gap-0.5">
                         <CollapsibleTrigger asChild>
                           <Button
                             variant="ghost"
@@ -160,10 +155,17 @@ export function AppSidebar({
                           </Button>
                         </CollapsibleTrigger>
                         <div
-                          className="flex w-full min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-1 hover:bg-accent"
+                          className={cn(
+                            "flex w-full min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-1 hover:bg-accent",
+                            isCurrent && "bg-accent/60",
+                          )}
                           onClick={() => openBook(book)}
                           onContextMenu={(e) =>
                             openMenu(e, [
+                              {
+                                label: "Open book",
+                                onSelect: () => openBook(book),
+                              },
                               { label: "New chapter", onSelect: () => newChapter(book) },
                               {
                                 label: "Delete book",
@@ -174,29 +176,17 @@ export function AppSidebar({
                             ])
                           }
                         >
-                          <BookOpen className="size-3.5 shrink-0 text-muted-foreground" />
-                          <InlineRename
-                            className="truncate text-sm"
-                            value={book.title}
-                            onCommit={(t) => run(() => updateBookTitle(book.id, t))}
+                          <BookCover
+                            title={book.title}
+                            coverPath={book.cover_path}
+                            seed={book.id}
+                            className="size-5 shrink-0 rounded-[4px] text-[9px]"
                           />
-                          <span className="ml-auto shrink-0 text-[10px] tabular-nums text-muted-foreground">
+                          <span className="truncate text-sm">{book.title}</span>
+                          <span className="ml-auto shrink-0 pl-1 text-[10px] tabular-nums text-muted-foreground">
                             {pageCount}
                           </span>
                         </div>
-                        <Hint label="New chapter">
-                          <Button
-                            variant="ghost"
-                            size="icon-xs"
-                            className="size-5 shrink-0 rounded-full group-data-[collapsible=icon]:hidden"
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              newChapter(book)
-                            }}
-                          >
-                            <Plus className="size-3" />
-                          </Button>
-                        </Hint>
                       </div>
                       <CollapsibleContent>
                         <SidebarMenuSub>
@@ -204,107 +194,45 @@ export function AppSidebar({
                             const chapterPages = pages
                               .filter((p) => p.chapter_id === chapter.id)
                               .sort((a, b) => a.idx - b.idx)
+                            const chapterActive =
+                              view.name === "reader" && view.chapterId === chapter.id
                             return (
-                              <Collapsible key={chapter.id} defaultOpen className="group/collapsible">
-                                <SidebarMenuSubItem>
-                                  <div className="group/row flex items-center gap-0.5">
-                                    <CollapsibleTrigger asChild>
-                                      <Button
-                                        variant="ghost"
-                                        size="icon-xs"
-                                        className="size-5 shrink-0 rounded-full"
-                                        aria-label="Toggle pages"
-                                      >
-                                        <ChevronRight className="size-3 transition-transform group-data-[state=open]/collapsible:rotate-90" />
-                                      </Button>
-                                    </CollapsibleTrigger>
-                                    <div
-                                      className="flex w-full min-w-0 flex-1 cursor-pointer items-center rounded-md px-1.5 py-0.5 hover:bg-accent"
-                                      onClick={() => openChapter(book, chapter)}
-                                      onContextMenu={(e) =>
-                                        openMenu(e, [
-                                          { label: "New page", onSelect: () => newPage(book, chapter) },
-                                          {
-                                            label: "Delete chapter",
-                                            danger: true,
-                                            onSelect: () =>
-                                              setConfirm({
-                                                kind: "chapter",
-                                                id: chapter.id,
-                                                title: chapter.title,
-                                              }),
-                                          },
-                                        ])
-                                      }
-                                    >
-                                      <InlineRename
-                                        className="truncate text-[13px]"
-                                        value={chapter.title}
-                                        onCommit={(t) => run(() => updateChapterTitle(chapter.id, t))}
-                                      />
-                                      <span className="ml-auto shrink-0 pl-1 text-[10px] text-muted-foreground">
-                                        {chapterPages.length}
-                                      </span>
-                                    </div>
-                                    <Hint label="New page">
-                                      <Button
-                                        variant="ghost"
-                                        size="icon-xs"
-                                        className="size-5 shrink-0 rounded-full group-data-[collapsible=icon]:hidden"
-                                        onClick={(e) => {
-                                          e.stopPropagation()
-                                          newPage(book, chapter)
-                                        }}
-                                      >
-                                        <Plus className="size-3" />
-                                      </Button>
-                                    </Hint>
-                                  </div>
-                                  <CollapsibleContent>
-                                    <SidebarMenuSub>
-                                      {chapterPages.map((page) => (
-                                        <SidebarMenuSubItem key={page.id}>
-                                          <div
-                                            className={cn(
-                                              "flex cursor-pointer items-center gap-2 rounded-md px-2 py-0.5 pl-6 hover:bg-accent",
-                                              view.name === "reader" && view.pageId === page.id && "bg-accent",
-                                            )}
-                                            onClick={() => openPage(book.id, chapter.id, page.id)}
-                                            onContextMenu={(e) =>
-                                              openMenu(e, [
-                                                {
-                                                  label: "Delete page",
-                                                  danger: true,
-                                                  onSelect: () =>
-                                                    setConfirm({
-                                                      kind: "page",
-                                                      id: page.id,
-                                                      title: page.title,
-                                                    }),
-                                                },
-                                              ])
-                                            }
-                                          >
-                                            <InlineRename
-                                              className="truncate text-xs"
-                                              value={page.title}
-                                              onCommit={(t) => run(() => updatePageTitle(page.id, t))}
-                                            />
-                                            <span className="ml-auto shrink-0">
-                                              <StatusDot ready={page.status === "ready"} />
-                                            </span>
-                                          </div>
-                                        </SidebarMenuSubItem>
-                                      ))}
-                                      {chapterPages.length === 0 && (
-                                        <li className="px-2 py-1 text-xs text-muted-foreground">
-                                          No pages yet
-                                        </li>
-                                      )}
-                                    </SidebarMenuSub>
-                                  </CollapsibleContent>
-                                </SidebarMenuSubItem>
-                              </Collapsible>
+                              <SidebarMenuSubItem key={chapter.id}>
+                                <div
+                                  className={cn(
+                                    "flex cursor-pointer items-center gap-2 rounded-md px-2 py-0.5 hover:bg-accent",
+                                    chapterActive && "bg-accent/60",
+                                  )}
+                                  onClick={() => openChapter(book, chapter)}
+                                  onContextMenu={(e) =>
+                                    openMenu(e, [
+                                      {
+                                        label: "Open chapter",
+                                        onSelect: () => openChapter(book, chapter),
+                                      },
+                                      {
+                                        label: "New page",
+                                        onSelect: () => newPage(chapter),
+                                      },
+                                      {
+                                        label: "Delete chapter",
+                                        danger: true,
+                                        onSelect: () =>
+                                          setConfirm({
+                                            kind: "chapter",
+                                            id: chapter.id,
+                                            title: chapter.title,
+                                          }),
+                                      },
+                                    ])
+                                  }
+                                >
+                                  <span className="truncate text-[13px]">{chapter.title}</span>
+                                  <span className="ml-auto shrink-0 text-[10px] tabular-nums text-muted-foreground">
+                                    {chapterPages.length}
+                                  </span>
+                                </div>
+                              </SidebarMenuSubItem>
                             )
                           })}
                           {bookChapters.length === 0 && (
