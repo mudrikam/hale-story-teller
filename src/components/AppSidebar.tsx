@@ -102,9 +102,12 @@ export function AppSidebar({
     <Sidebar collapsible="icon">
       <SidebarHeader>
         <div className="flex items-center gap-2 px-2 py-1.5">
-          <div className="grid size-7 shrink-0 place-items-center rounded-[32%] bg-primary font-serif text-sm text-primary-foreground shadow-sm">
-            H
-          </div>
+          <img
+            src="/icon.png"
+            alt="Hale Story Teller"
+            className="size-7 shrink-0 rounded-[32%] shadow-sm"
+            draggable={false}
+          />
           <span className="truncate text-sm font-semibold group-data-[collapsible=icon]:hidden">
             Hale Story Teller
           </span>
