@@ -49,6 +49,8 @@ export function ReaderView({
   const [volume, setVolume] = useState(1)
   const [muted, setMuted] = useState(false)
   const [genProgress, setGenProgress] = useState("")
+  /** Audio file on disk vanished (status ready but load failed) -> fall back to Generate. */
+  const [audioMissing, setAudioMissing] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [toast, setToast] = useState("")
   const [draft, setDraft] = useState(page?.text ?? "")
@@ -56,7 +58,7 @@ export function ReaderView({
   const draftDirty = useRef(false)
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  const ready = page?.status === "ready" && !!page.audio_path
+  const ready = page?.status === "ready" && !!page.audio_path && !audioMissing
   const duration = audioDuration || (words.length ? words[words.length - 1].end : 0) || page?.duration || 0
 
   // Missing node (deleted while open) -> leave the reader.
@@ -67,6 +69,7 @@ export function ReaderView({
   // Reset edit state when switching pages.
   useEffect(() => {
     setEditing(false)
+    setAudioMissing(false)
   }, [page?.id])
 
   // Apply player volume to the audio element (media props are not reactive in React).
@@ -318,6 +321,7 @@ export function ReaderView({
         (done, total) => setGenProgress(`Synthesizing sentence ${done}/${total}`),
       )
       setWords(units)
+      setAudioMissing(false)
       await refresh()
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
@@ -703,9 +707,11 @@ export function ReaderView({
                 setPlaying(false)
                 goNextRef.current()
               }}
-              onError={() =>
-                setError(`Audio failed to load: ${page.audio_path ?? "(missing audio path)"}`)
-              }
+              onError={() => {
+                // File gone from disk: treat the page as un-narrated (Generate bar returns).
+                setAudioMissing(true)
+                setError(`Audio file not found: ${page.audio_path ?? "(missing audio path)"}`)
+              }}
             />
           </>
         ) : (
