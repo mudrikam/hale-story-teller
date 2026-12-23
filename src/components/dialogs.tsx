@@ -171,13 +171,22 @@ export function ConfirmDialog({
   open,
   onOpenChange,
   onConfirm,
+  /** Destructive ops that cascade require an explicit acknowledgment checkbox. */
+  requireCheck = false,
+  checkLabel = "I understand this cannot be undone.",
 }: {
   title: string
   description: string
   open: boolean
   onOpenChange: (open: boolean) => void
   onConfirm: () => void
+  requireCheck?: boolean
+  checkLabel?: string
 }) {
+  const [ack, setAck] = useState(false)
+  useEffect(() => {
+    if (open) setAck(false)
+  }, [open])
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-sm">
@@ -185,6 +194,17 @@ export function ConfirmDialog({
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
+        {requireCheck && (
+          <label className="flex cursor-pointer items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={ack}
+              onChange={(e) => setAck(e.target.checked)}
+              className="mt-0.5 size-4 shrink-0 accent-destructive"
+            />
+            <span>{checkLabel}</span>
+          </label>
+        )}
         <DialogFooter>
           <Button variant="outline" className="rounded-full" onClick={() => onOpenChange(false)}>
             Cancel
@@ -192,6 +212,7 @@ export function ConfirmDialog({
           <Button
             variant="destructive"
             className="rounded-full"
+            disabled={requireCheck && !ack}
             onClick={() => {
               onConfirm()
               onOpenChange(false)

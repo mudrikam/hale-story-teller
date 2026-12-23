@@ -23,7 +23,14 @@ import { useLibrary } from "@/lib/store"
 import type { View } from "@/lib/nav"
 import type { Book, Chapter } from "@/lib/api"
 
-type ConfirmTarget = { kind: "book" | "chapter" | "page"; id: number; title: string }
+type ConfirmTarget = {
+  kind: "book" | "chapter" | "page"
+  id: number
+  title: string
+  /** Scale info for the cascading-delete warning (book deletes only). */
+  chapters?: number
+  pages?: number
+}
 
 export function AppSidebar({
   view,
@@ -200,7 +207,13 @@ export function AppSidebar({
                                 label: "Delete book",
                                 danger: true,
                                 onSelect: () =>
-                                  setConfirm({ kind: "book", id: book.id, title: book.title }),
+                                  setConfirm({
+                                    kind: "book",
+                                    id: book.id,
+                                    title: book.title,
+                                    chapters: bookChapters.length,
+                                    pages: pageCount,
+                                  }),
                               },
                             ])
                           }
@@ -352,9 +365,13 @@ export function AppSidebar({
         }
         description={
           confirm
-            ? `"${confirm.title}" will be permanently removed. This action cannot be undone.`
+            ? confirm.kind === "book"
+              ? `"${confirm.title}" and its ${confirm.chapters ?? 0} chapter${(confirm.chapters ?? 0) === 1 ? "" : "s"} / ${confirm.pages ?? 0} page${(confirm.pages ?? 0) === 1 ? "" : "s"} (including all generated audio) will be permanently removed. This action cannot be undone.`
+              : `"${confirm.title}" will be permanently removed. This action cannot be undone.`
             : ""
         }
+        requireCheck={confirm?.kind === "book"}
+        checkLabel="I understand this permanently deletes the book, its chapters, pages and audio."
         onConfirm={() => {
           if (!confirm) return
           const target = confirm
