@@ -436,9 +436,9 @@ pub fn mcp_info(state: State<AppState>) -> Result<serde_json::Value, String> {
 }
 
 #[tauri::command]
-pub fn mcp_start(state: State<AppState>, port: u16) -> Result<(), String> {
+pub fn mcp_start(app: AppHandle, state: State<AppState>, port: u16) -> Result<(), String> {
     let root = data_root(&state)?;
-    crate::mcp::start(port, &root.to_string_lossy())
+    crate::mcp::start(port, &root.to_string_lossy(), app)
 }
 
 #[tauri::command]

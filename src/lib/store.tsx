@@ -8,6 +8,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { listen } from "@tauri-apps/api/event";
 import {
   api,
   type Book,
@@ -121,10 +122,20 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     mounted.current = true;
     boot();
+    // Realtime sync: external writers (MCP server inside this app) emit this event
+    // after any write; the store reloads so the UI always shows fresh data.
+    let last = 0;
+    const unlisten = listen("hale-library-changed", () => {
+      const now = Date.now();
+      if (now - last < 400) return; // debounce bursts
+      last = now;
+      if (mounted.current) reload();
+    });
     return () => {
       mounted.current = false;
+      unlisten.then((f) => f()).catch(() => {});
     };
-  }, [boot]);
+  }, [boot, reload]);
 
   const completeSetup = useCallback(
     async (root: string) => {

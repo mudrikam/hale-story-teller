@@ -7,7 +7,8 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
+use tauri::{AppHandle, Emitter};
 
 const PROTOCOL_VERSION: &str = "2024-11-05";
 
@@ -15,6 +16,14 @@ static RUNNING: AtomicBool = AtomicBool::new(false);
 static PORT: AtomicU16 = AtomicU16::new(0);
 static SHUTDOWN: AtomicBool = AtomicBool::new(false);
 static DATA_ROOT: Mutex<Option<String>> = Mutex::new(None);
+static APP: OnceLock<AppHandle> = OnceLock::new();
+
+/// Tell the WebView that library data changed outside it (realtime sync).
+fn notify_library_changed() {
+    if let Some(app) = APP.get() {
+        let _ = app.emit("hale-library-changed", ());
+    }
+}
 
 fn data_root_str() -> String {
     DATA_ROOT.lock().ok().and_then(|g| g.clone()).unwrap_or_default()
@@ -28,12 +37,16 @@ pub fn port() -> u16 {
     PORT.load(Ordering::SeqCst)
 }
 
-pub fn start(port: u16, data_root: &str) -> Result<(), String> {
-    if RUNNING.load(Ordering::SeqCst) {
-        return Ok(()); // already up
-    }
+pub fn start(port: u16, data_root: &str, app: AppHandle) -> Result<(), String> {
+    // Register the app handle (and root) BEFORE the already-up check so a server
+    // started by autostart still gets the handle on a later start() call.
+    eprintln!("[mcp] start() called: port={port} (registering app handle)");
     if let Ok(mut guard) = DATA_ROOT.lock() {
         *guard = Some(data_root.to_string());
+    }
+    let _ = APP.set(app.clone());
+    if RUNNING.load(Ordering::SeqCst) {
+        return Ok(()); // already up
     }
     SHUTDOWN.store(false, Ordering::SeqCst);
     let listener = TcpListener::bind(("127.0.0.1", port))
@@ -610,10 +623,22 @@ fn handle_jsonrpc(req: &Value) -> Option<Value> {
             let name = params.get("name").and_then(|n| n.as_str()).unwrap_or("").to_string();
             let args = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
             Ok(match dispatch(&name, &args) {
-                Ok(v) => json!({
-                    "content": [{"type": "text", "text": serde_json::to_string_pretty(&v).unwrap_or_else(|_| v.to_string())}],
-                    "isError": false,
-                }),
+                Ok(v) => {
+                    if matches!(
+                        name.as_str(),
+                        "create_book" | "update_book" | "delete_book"
+                            | "add_chapter" | "rename_chapter" | "delete_chapter"
+                            | "add_page" | "update_page_text" | "update_page_title" | "delete_page"
+                            | "create_character" | "update_character" | "delete_character"
+                            | "set_character_portrait" | "set_cover" | "set_chapter_cover"
+                    ) {
+                        notify_library_changed();
+                    }
+                    json!({
+                        "content": [{"type": "text", "text": serde_json::to_string_pretty(&v).unwrap_or_else(|_| v.to_string())}],
+                        "isError": false,
+                    })
+                }
                 Err(e) => json!({"content": [{"type": "text", "text": e}], "isError": true}),
             })
         }

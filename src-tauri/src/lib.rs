@@ -64,7 +64,7 @@ pub fn run() {
                             )
                             .unwrap_or_else(|_| "8765".into());
                         if let Ok(port) = port.parse::<u16>() {
-                            if let Err(e) = mcp::start(port, &root.to_string_lossy()) {
+                            if let Err(e) = mcp::start(port, &root.to_string_lossy(), app.handle().clone()) {
                                 eprintln!("mcp autostart skipped: {e}");
                             }
                         }
