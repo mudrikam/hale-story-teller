@@ -186,7 +186,7 @@ export function BookView({
 
         <div className="mt-12">
           <h3 className="mb-4 text-sm font-semibold text-muted-foreground">Chapters</h3>
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-4">
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(240px,1fr))] gap-4">
             {bookChapters.map((chapter) => {
               const chapterPages = pages
                 .filter((p) => p.chapter_id === chapter.id)
