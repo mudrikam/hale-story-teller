@@ -295,12 +295,21 @@ export function ReaderView({
   return (
     <div className="relative flex h-full flex-col">
       <div className="flex shrink-0 items-center gap-3 border-b px-6 py-3">
-        <BookCover
-          title={book.title}
-          coverPath={book.cover_path}
-          seed={book.id}
-          className="size-10 rounded-md text-sm"
-        />
+        {chapter.cover_path ? (
+          <img
+            src={convertFileSrc(chapter.cover_path)}
+            alt=""
+            className="size-10 shrink-0 rounded-md object-cover"
+            draggable={false}
+          />
+        ) : (
+          <BookCover
+            title={book.title}
+            coverPath={book.cover_path}
+            seed={book.id}
+            className="size-10 rounded-md text-sm"
+          />
+        )}
         <div className="min-w-0">
           <div className="truncate text-sm font-semibold">{book.title}</div>
           <div className="truncate text-xs text-muted-foreground">

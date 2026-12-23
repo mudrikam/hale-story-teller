@@ -17,6 +17,8 @@ pub struct Chapter {
     pub book_id: i64,
     pub idx: i64,
     pub title: String,
+    #[serde(default)]
+    pub cover_path: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

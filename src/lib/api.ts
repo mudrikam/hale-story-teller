@@ -16,6 +16,7 @@ export interface Chapter {
   book_id: number;
   idx: number;
   title: string;
+  cover_path: string | null;
 }
 
 export interface Page {
@@ -92,6 +93,8 @@ export const api = {
   savePageAudio: (bookId: number, pageId: number, bytesBase64: string) =>
     call<string>("save_page_audio", { bookId, pageId, bytesBase64 }),
   setCover: (bookId: number, srcPath: string) => call<string>("set_cover", { bookId, srcPath }),
+  setChapterCover: (chapterId: number, srcPath: string) =>
+    call<string>("set_chapter_cover", { chapterId, srcPath }),
   downloadModel: (url: string) => call<string>("download_model", { url }),
   modelExists: () => call<boolean>("model_exists"),
   searchPages: (query: string) => call<SearchHit[]>("search_pages", { query }),

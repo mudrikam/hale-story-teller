@@ -317,6 +317,33 @@ pub fn set_cover(state: State<AppState>, book_id: i64, src_path: String) -> Resu
     Ok(path_str)
 }
 
+#[tauri::command]
+pub fn set_chapter_cover(
+    state: State<AppState>,
+    chapter_id: i64,
+    src_path: String,
+) -> Result<String, String> {
+    let root = data_root(&state)?;
+    let src = PathBuf::from(&src_path);
+    if !src.is_file() {
+        return Err(format!("Cover file not found: {}", src.display()));
+    }
+    let ext = src
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.to_ascii_lowercase())
+        .ok_or_else(|| "Cover file has no extension.".to_string())?;
+    if !["png", "jpg", "jpeg", "webp", "gif", "svg"].contains(&ext.as_str()) {
+        return Err(format!("Unsupported cover image type: {ext}"));
+    }
+    // "ch-" prefix keeps chapter covers from colliding with book cover ids.
+    let dest = root.join("covers").join(format!("ch-{chapter_id}.{ext}"));
+    std::fs::copy(&src, &dest).map_err(|e| format!("cannot copy cover: {e}"))?;
+    let path_str = dest.to_string_lossy().into_owned();
+    with_db(&state, |c| db::update_chapter_cover(c, chapter_id, &path_str))?;
+    Ok(path_str)
+}
+
 fn engine_dir(state: &AppState) -> Result<PathBuf, String> {
     Ok(data_root(&state)?.join("engine"))
 }

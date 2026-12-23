@@ -45,6 +45,7 @@ interface LibraryContextValue {
   updatePageText: (id: number, text: string) => Promise<void>;
   updatePageTitle: (id: number, title: string) => Promise<void>;
   setCover: (bookId: number, srcPath: string) => Promise<void>;
+  setChapterCover: (chapterId: number, srcPath: string) => Promise<void>;
   setSetting: (key: string, value: string) => Promise<void>;
   getWords: (pageId: number) => Promise<Word[]>;
   searchPages: (query: string) => Promise<SearchHit[]>;
@@ -231,6 +232,14 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     [reload],
   );
 
+  const setChapterCover = useCallback(
+    async (chapterId: number, srcPath: string) => {
+      await api.setChapterCover(chapterId, srcPath);
+      await reload();
+    },
+    [reload],
+  );
+
   const setSetting = useCallback(
     async (key: string, value: string) => {
       await api.setSetting(key, value);
@@ -283,6 +292,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
         updatePageText,
         updatePageTitle,
         setCover,
+        setChapterCover,
         setSetting,
         getWords,
         searchPages,

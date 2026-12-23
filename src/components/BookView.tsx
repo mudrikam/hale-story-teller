@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 import { BookOpen, ImagePlus, Plus } from "lucide-react"
 import { open } from "@tauri-apps/plugin-dialog"
+import { convertFileSrc } from "@tauri-apps/api/core"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { BookCover } from "@/components/BookCover"
@@ -34,6 +35,7 @@ export function BookView({
     updateBookDescription,
     updateChapterTitle,
     setCover,
+    setChapterCover,
   } = useLibrary()
   const book = books.find((b) => b.id === bookId)
   const [error, setError] = useState<string | null>(null)
@@ -81,6 +83,16 @@ export function BookView({
     })
     if (!picked) return
     await setCover(book.id, picked)
+  }
+
+  const changeChapterCover = async (chapterId: number) => {
+    const picked = await open({
+      multiple: false,
+      directory: false,
+      filters: [{ name: "Image", extensions: ["png", "jpg", "jpeg", "webp", "gif", "svg"] }],
+    })
+    if (!picked) return
+    await setChapterCover(chapterId, picked)
   }
 
   const saveDesc = () => {
@@ -216,6 +228,10 @@ export function BookView({
                           run(() => addPage(chapter.id, `Page ${chapterPages.length + 1}`)),
                       },
                       {
+                        label: "Change cover",
+                        onSelect: () => run(() => changeChapterCover(chapter.id)),
+                      },
+                      {
                         label: "Delete chapter",
                         danger: true,
                         onSelect: () => setConfirm({ id: chapter.id, title: chapter.title }),
@@ -224,17 +240,42 @@ export function BookView({
                   }
                 >
                   <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="text-[11px] uppercase tracking-wide text-muted-foreground">
-                        Chapter {chapter.idx + 1}
-                      </div>
-                      <div className="mt-0.5 truncate font-serif text-base">
-                        <InlineRename
-                          value={chapter.title}
-                          startEmpty={pendingRename === chapter.id}
-                          onCommit={(t) => run(() => updateChapterTitle(chapter.id, t))}
-                          onDone={() => setPendingRename(null)}
-                        />
+                    <div className="flex min-w-0 items-start gap-3">
+                      <Hint label="Change chapter cover">
+                        <button
+                          type="button"
+                          className="block size-12 shrink-0 overflow-hidden rounded-md border border-border/60"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            run(() => changeChapterCover(chapter.id))
+                          }}
+                        >
+                          {chapter.cover_path ? (
+                            <img
+                              src={convertFileSrc(chapter.cover_path)}
+                              alt=""
+                              className="size-full object-cover"
+                              draggable={false}
+                            />
+                          ) : (
+                            <span className="grid size-full place-items-center bg-muted/50 text-muted-foreground">
+                              <ImagePlus className="size-4" />
+                            </span>
+                          )}
+                        </button>
+                      </Hint>
+                      <div className="min-w-0">
+                        <div className="text-[11px] uppercase tracking-wide text-muted-foreground">
+                          Chapter {chapter.idx + 1}
+                        </div>
+                        <div className="mt-0.5 truncate font-serif text-base">
+                          <InlineRename
+                            value={chapter.title}
+                            startEmpty={pendingRename === chapter.id}
+                            onCommit={(t) => run(() => updateChapterTitle(chapter.id, t))}
+                            onDone={() => setPendingRename(null)}
+                          />
+                        </div>
                       </div>
                     </div>
                     <Hint label="New page">

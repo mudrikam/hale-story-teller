@@ -5,7 +5,7 @@ use crate::models::{Book, Chapter, Page, Progress, SearchHit, Word};
 
 pub fn migrate(conn: &Connection) -> Result<()> {
     conn.execute_batch(include_str!("../migrations/001_init.sql"))?;
-    // 002: books.description - added after 001 shipped; guarded so it is idempotent.
+    // 002: books.description + chapters.cover_path - added after 001 shipped; idempotent.
     let has_description: i64 = conn.query_row(
         "SELECT COUNT(*) FROM pragma_table_info('books') WHERE name = 'description'",
         [],
@@ -14,6 +14,16 @@ pub fn migrate(conn: &Connection) -> Result<()> {
     if has_description == 0 {
         conn.execute_batch(
             "ALTER TABLE books ADD COLUMN description TEXT NOT NULL DEFAULT '';",
+        )?;
+    }
+    let has_chapter_cover: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM pragma_table_info('chapters') WHERE name = 'cover_path'",
+        [],
+        |r| r.get(0),
+    )?;
+    if has_chapter_cover == 0 {
+        conn.execute_batch(
+            "ALTER TABLE chapters ADD COLUMN cover_path TEXT;",
         )?;
     }
     Ok(())
@@ -76,7 +86,7 @@ pub fn add_chapter(conn: &Connection, book_id: i64, idx: i64, title: &str) -> Re
 
 pub fn list_chapters(conn: &Connection, book_id: i64) -> Result<Vec<Chapter>> {
     let mut stmt = conn.prepare(
-        "SELECT id, book_id, idx, title FROM chapters WHERE book_id = ?1 ORDER BY idx",
+        "SELECT id, book_id, idx, title, cover_path FROM chapters WHERE book_id = ?1 ORDER BY idx",
     )?;
     let rows = stmt.query_map(params![book_id], |r| {
         Ok(Chapter {
@@ -84,9 +94,18 @@ pub fn list_chapters(conn: &Connection, book_id: i64) -> Result<Vec<Chapter>> {
             book_id: r.get(1)?,
             idx: r.get(2)?,
             title: r.get(3)?,
+            cover_path: r.get(4)?,
         })
     })?;
     rows.collect()
+}
+
+pub fn update_chapter_cover(conn: &Connection, id: i64, cover_path: &str) -> Result<()> {
+    conn.execute(
+        "UPDATE chapters SET cover_path = ?1 WHERE id = ?2",
+        params![cover_path, id],
+    )?;
+    Ok(())
 }
 
 fn validate_title(title: &str) -> Result<()> {

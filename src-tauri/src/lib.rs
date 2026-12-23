@@ -45,6 +45,7 @@ pub fn run() {
             commands::delete_book,
             commands::add_chapter,
             commands::list_chapters,
+            commands::set_chapter_cover,
             commands::update_book_title,
             commands::update_book_description,
             commands::update_chapter_title,
