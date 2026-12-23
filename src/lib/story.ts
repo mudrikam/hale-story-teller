@@ -35,13 +35,22 @@ export const DEFAULT_SETTINGS = {
   speed: 1,
   readerFontSize: 17.5,
   readerFontFamily: "georgia",
+  readerLineHeight: 1.9,
+  readerLetterSpacing: 0,
 };
 
 /** Reading typefaces available in Settings (system stacks only - offline-first). */
-export const READER_FONTS: Record<string, { label: string; stack: string }> = {
-  georgia: { label: "Serif", stack: "Georgia, 'Times New Roman', serif" },
-  cambria: { label: "Modern", stack: "Cambria, Constantia, Georgia, serif" },
-  system: { label: "Clean", stack: "ui-sans-serif, system-ui, 'Segoe UI', sans-serif" },
+export const READER_FONTS: Record<string, { label: string; group: "Serif" | "Sans"; stack: string }> = {
+  georgia: { label: "Georgia", group: "Serif", stack: "Georgia, 'Times New Roman', serif" },
+  cambria: { label: "Cambria", group: "Serif", stack: "Cambria, Constantia, Georgia, serif" },
+  palatino: { label: "Palatino", group: "Serif", stack: "'Palatino Linotype', 'Book Antiqua', Palatino, serif" },
+  garamond: { label: "Garamond", group: "Serif", stack: "Garamond, 'EB Garamond', Georgia, serif" },
+  times: { label: "Times New Roman", group: "Serif", stack: "'Times New Roman', Times, serif" },
+  sitka: { label: "Sitka Text", group: "Serif", stack: "'Sitka Text', Sitka, Georgia, serif" },
+  segoe: { label: "Segoe UI", group: "Sans", stack: "'Segoe UI', system-ui, sans-serif" },
+  verdana: { label: "Verdana", group: "Sans", stack: "Verdana, Tahoma, sans-serif" },
+  candara: { label: "Candara", group: "Sans", stack: "Candara, Corbel, sans-serif" },
+  corbel: { label: "Corbel", group: "Sans", stack: "Corbel, Candara, sans-serif" },
 };
 
 export const MODEL_URL =

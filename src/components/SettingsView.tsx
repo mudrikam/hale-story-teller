@@ -1,7 +1,7 @@
 import { useState } from "react"
 import { FolderOpen } from "lucide-react"
 import { openPath } from "@tauri-apps/plugin-opener"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Slider } from "@/components/ui/slider"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -93,14 +93,21 @@ export function SettingsView() {
                   value={settings.readerFontFamily}
                   onValueChange={(v) => run(() => setSetting("readerFontFamily", v))}
                 >
-                  <SelectTrigger className="w-36 rounded-full">
+                  <SelectTrigger className="w-44 rounded-full">
                     <SelectValue placeholder="Select font" />
                   </SelectTrigger>
                   <SelectContent>
-                    {Object.entries(READER_FONTS).map(([key, f]) => (
-                      <SelectItem key={key} value={key}>
-                        {f.label}
-                      </SelectItem>
+                    {(["Serif", "Sans"] as const).map((group) => (
+                      <SelectGroup key={group}>
+                        <SelectLabel>{group}</SelectLabel>
+                        {Object.entries(READER_FONTS)
+                          .filter(([, f]) => f.group === group)
+                          .map(([key, f]) => (
+                            <SelectItem key={key} value={key}>
+                              {f.label}
+                            </SelectItem>
+                          ))}
+                      </SelectGroup>
                     ))}
                   </SelectContent>
                 </Select>
@@ -122,15 +129,51 @@ export function SettingsView() {
                   />
                 </div>
               </div>
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <div className="text-sm font-medium">Line height</div>
+                  <div className="text-xs text-muted-foreground">
+                    {settings.readerLineHeight.toFixed(2)}x
+                  </div>
+                </div>
+                <div className="flex w-56 items-center gap-3">
+                  <Slider
+                    min={1.4}
+                    max={2.6}
+                    step={0.05}
+                    value={[settings.readerLineHeight]}
+                    onValueChange={([v]) => run(() => setSetting("readerLineHeight", String(v)))}
+                  />
+                </div>
+              </div>
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <div className="text-sm font-medium">Letter spacing</div>
+                  <div className="text-xs text-muted-foreground">
+                    {settings.readerLetterSpacing.toFixed(2)} px
+                  </div>
+                </div>
+                <div className="flex w-56 items-center gap-3">
+                  <Slider
+                    min={-0.5}
+                    max={2}
+                    step={0.05}
+                    value={[settings.readerLetterSpacing]}
+                    onValueChange={([v]) => run(() => setSetting("readerLetterSpacing", String(v)))}
+                  />
+                </div>
+              </div>
               <div className="rounded-lg border p-4">
                 <div className="mb-2 text-[11px] uppercase tracking-wide text-muted-foreground">
                   Preview
                 </div>
                 <p
-                  className="text-justify leading-[1.9] text-foreground/90"
+                  className="text-justify text-foreground/90"
                   style={{
                     fontFamily: READER_FONTS[settings.readerFontFamily]?.stack,
                     fontSize: settings.readerFontSize,
+                    lineHeight: settings.readerLineHeight,
+                    letterSpacing: `${settings.readerLetterSpacing}px`,
                   }}
                 >
                   The lighthouse keeper had not seen a ship in forty days. He counted them the way

@@ -331,10 +331,12 @@ export function ReaderView({
       {ready ? (
         <div className="flex-1 overflow-y-auto px-6 py-10 sm:px-14">
           <p
-            className="mx-auto max-w-[680px] text-justify leading-[1.92] text-foreground/90"
+            className="mx-auto max-w-[680px] text-justify text-foreground/90"
             style={{
               fontFamily: readerFontStack,
               fontSize: settings.readerFontSize,
+              lineHeight: settings.readerLineHeight,
+              letterSpacing: `${settings.readerLetterSpacing}px`,
             }}
           >
             {segments.map((seg) =>
@@ -396,17 +398,20 @@ export function ReaderView({
                 style={{
                   fontFamily: readerFontStack,
                   fontSize: settings.readerFontSize,
-                  lineHeight: 1.9,
+                  lineHeight: settings.readerLineHeight,
+                  letterSpacing: `${settings.readerLetterSpacing}px`,
                 }}
               />
             ) : (
               <p
-                className="cursor-text whitespace-pre-wrap text-justify leading-[1.92] text-foreground/90"
+                className="cursor-text whitespace-pre-wrap text-justify text-foreground/90"
                 title="Click to edit"
                 onClick={() => setEditing(true)}
                 style={{
                   fontFamily: readerFontStack,
                   fontSize: settings.readerFontSize,
+                  lineHeight: settings.readerLineHeight,
+                  letterSpacing: `${settings.readerLetterSpacing}px`,
                 }}
               >
                 {draft}

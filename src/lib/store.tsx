@@ -88,6 +88,11 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
         Number(map.get("readerFontSize") ?? DEFAULT_SETTINGS.readerFontSize) ||
         DEFAULT_SETTINGS.readerFontSize,
       readerFontFamily: map.get("readerFontFamily") ?? DEFAULT_SETTINGS.readerFontFamily,
+      readerLineHeight:
+        Number(map.get("readerLineHeight") ?? DEFAULT_SETTINGS.readerLineHeight) ||
+        DEFAULT_SETTINGS.readerLineHeight,
+      readerLetterSpacing:
+        Number(map.get("readerLetterSpacing") ?? DEFAULT_SETTINGS.readerLetterSpacing) || 0,
     };
     setSettings(next);
     return next;
