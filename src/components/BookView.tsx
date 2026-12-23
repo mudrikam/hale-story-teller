@@ -332,17 +332,23 @@ export function BookView({
                                   }),
                               },
                               {
+                                label: "Rename page",
+                                onSelect: () => setPendingRename(p.id),
+                              },
+                              {
                                 label: "Delete page",
                                 danger: true,
                                 onSelect: () => setConfirm({ kind: "page", id: p.id, title: p.title }),
                               },
                             ])
                           }
-                        >
+                          >
                           <span className="min-w-0 flex-1 truncate">
                             <InlineRename
                               value={p.title}
+                              startEmpty={pendingRename === p.id}
                               onCommit={(t) => run(() => updatePageTitle(p.id, t))}
+                              onDone={() => setPendingRename(null)}
                             />
                           </span>
                           <span className="shrink-0 text-[10px] text-muted-foreground">
