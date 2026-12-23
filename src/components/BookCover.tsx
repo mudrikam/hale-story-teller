@@ -35,6 +35,7 @@ export function BookCover({
         size={160}
         name={`${title}#${seed}`}
         variant="marble"
+        square
         colors={["#F6C177", "#EB6F92", "#31748F", "#9CCFD8", "#C4A7E7"]}
       />
     </div>
