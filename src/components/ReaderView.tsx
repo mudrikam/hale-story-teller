@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react"
-import { ChevronLeft, ChevronRight, Copy, LoaderCircle, Pause, Play, Zap } from "lucide-react"
+import { ChevronLeft, ChevronRight, ClipboardPaste, Copy, LoaderCircle, Pause, Play, Trash2, Zap } from "lucide-react"
 import { convertFileSrc } from "@tauri-apps/api/core"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
@@ -9,7 +9,7 @@ import { BookCover } from "@/components/BookCover"
 import { Hint } from "@/components/inline"
 import { ErrorDialog } from "@/components/dialogs"
 import { useLibrary } from "@/lib/store"
-import { activeUnit, fmtTime } from "@/lib/story"
+import { activeUnit, fmtTime, READER_FONTS } from "@/lib/story"
 import { synthesizeAndSavePage } from "@/lib/ttsEngine"
 import { api, type Word } from "@/lib/api"
 import type { View } from "@/lib/nav"
@@ -47,6 +47,7 @@ export function ReaderView({
   const [error, setError] = useState<string | null>(null)
   const [toast, setToast] = useState("")
   const [draft, setDraft] = useState(page?.text ?? "")
+  const [editing, setEditing] = useState(false)
   const draftDirty = useRef(false)
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -57,6 +58,42 @@ export function ReaderView({
   useEffect(() => {
     if (!book || !chapter || !page) navigate({ name: "home" })
   }, [book, chapter, page, navigate])
+
+  // Reset edit state when switching pages.
+  useEffect(() => {
+    setEditing(false)
+  }, [page?.id])
+
+  const readerFontStack = READER_FONTS[settings.readerFontFamily]?.stack ?? READER_FONTS.georgia.stack
+
+  const pasteFromClipboard = () => {
+    if (!page) return
+    navigator.clipboard
+      .readText()
+      .then((text) => {
+        if (!text.trim()) return
+        draftDirty.current = true
+        setDraft(text)
+        updatePageText(page.id, text).catch((err: unknown) =>
+          setError(err instanceof Error ? err.message : String(err)),
+        )
+      })
+      .catch((err: unknown) =>
+        setError(
+          `Clipboard access failed: ${err instanceof Error ? err.message : String(err)}`,
+        ),
+      )
+  }
+
+  const clearPage = () => {
+    if (!page) return
+    draftDirty.current = true
+    setDraft("")
+    setEditing(false)
+    updatePageText(page.id, "").catch((err: unknown) =>
+      setError(err instanceof Error ? err.message : String(err)),
+    )
+  }
 
   // Load karaoke units for the current page.
   useEffect(() => {
@@ -270,13 +307,35 @@ export function ReaderView({
             {chapter.title} - {page.title}
           </div>
         </div>
+        {!ready && (
+          <div className="ml-auto flex items-center gap-1">
+            <Hint label="Paste from clipboard">
+              <Button variant="ghost" size="icon" className="rounded-full" onClick={pasteFromClipboard}>
+                <ClipboardPaste />
+              </Button>
+            </Hint>
+            <Hint label="Clear page">
+              <Button
+                variant="ghost"
+                size="icon"
+                className="rounded-full text-destructive hover:text-destructive"
+                onClick={clearPage}
+              >
+                <Trash2 />
+              </Button>
+            </Hint>
+          </div>
+        )}
       </div>
 
       {ready ? (
         <div className="flex-1 overflow-y-auto px-6 py-10 sm:px-14">
           <p
-            className="mx-auto max-w-[680px] text-justify text-[17.5px] leading-[1.92] text-foreground/90"
-            style={{ fontFamily: "Georgia, 'Times New Roman', serif" }}
+            className="mx-auto max-w-[680px] text-justify leading-[1.92] text-foreground/90"
+            style={{
+              fontFamily: readerFontStack,
+              fontSize: settings.readerFontSize,
+            }}
           >
             {segments.map((seg) =>
               seg.unit < 0 ? (
@@ -299,20 +358,60 @@ export function ReaderView({
       ) : (
         <div className="flex-1 overflow-y-auto px-6 py-10">
           <div className="mx-auto max-w-[680px]">
-            {!draft.trim() && (
-              <p className="mb-4 text-center font-serif text-sm italic text-muted-foreground">
-                This page is empty. Paste your story here, then generate.
+            {!draft.trim() && !editing ? (
+              <div className="mt-20 text-center">
+                <p className="font-serif text-base italic text-muted-foreground/80">
+                  This page is empty. Paste your story or start writing.
+                </p>
+                <div className="mt-6 flex items-center justify-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="rounded-full"
+                    onClick={pasteFromClipboard}
+                  >
+                    <ClipboardPaste /> Paste
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="rounded-full"
+                    onClick={() => setEditing(true)}
+                  >
+                    Write
+                  </Button>
+                </div>
+              </div>
+            ) : editing ? (
+              <Textarea
+                autoFocus
+                value={draft}
+                onChange={(e) => {
+                  draftDirty.current = true
+                  setDraft(e.target.value)
+                }}
+                onBlur={() => setEditing(false)}
+                placeholder="Start writing..."
+                className="min-h-[55vh] resize-none border-0 bg-transparent p-0 font-serif shadow-none focus-visible:ring-0"
+                style={{
+                  fontFamily: readerFontStack,
+                  fontSize: settings.readerFontSize,
+                  lineHeight: 1.9,
+                }}
+              />
+            ) : (
+              <p
+                className="cursor-text whitespace-pre-wrap text-justify leading-[1.92] text-foreground/90"
+                title="Click to edit"
+                onClick={() => setEditing(true)}
+                style={{
+                  fontFamily: readerFontStack,
+                  fontSize: settings.readerFontSize,
+                }}
+              >
+                {draft}
               </p>
             )}
-            <Textarea
-              placeholder="Paste your story here..."
-              value={draft}
-              onChange={(e) => {
-                draftDirty.current = true
-                setDraft(e.target.value)
-              }}
-              className="min-h-80 resize-none border-border/70 bg-background font-serif text-[16px] leading-[1.9]"
-            />
           </div>
         </div>
       )}

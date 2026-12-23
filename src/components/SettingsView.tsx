@@ -8,7 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { ErrorDialog } from "@/components/dialogs"
 import { useLibrary } from "@/lib/store"
 import { useTheme, type Theme } from "@/lib/theme"
-import { VOICES } from "@/lib/story"
+import { READER_FONTS, VOICES } from "@/lib/story"
 
 const THEMES: { value: Theme; label: string }[] = [
   { value: "light", label: "Light" },
@@ -74,6 +74,68 @@ export function SettingsView() {
                     {settings.speed.toFixed(2)}x
                   </span>
                 </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Reading</CardTitle>
+              <CardDescription>How story pages look while you read and write.</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-6">
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <div className="text-sm font-medium">Typeface</div>
+                  <div className="text-xs text-muted-foreground">Reading font family</div>
+                </div>
+                <Select
+                  value={settings.readerFontFamily}
+                  onValueChange={(v) => run(() => setSetting("readerFontFamily", v))}
+                >
+                  <SelectTrigger className="w-36 rounded-full">
+                    <SelectValue placeholder="Select font" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {Object.entries(READER_FONTS).map(([key, f]) => (
+                      <SelectItem key={key} value={key}>
+                        {f.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <div className="text-sm font-medium">Text size</div>
+                  <div className="text-xs text-muted-foreground">
+                    {settings.readerFontSize.toFixed(1)} px
+                  </div>
+                </div>
+                <div className="flex w-56 items-center gap-3">
+                  <Slider
+                    min={14}
+                    max={24}
+                    step={0.5}
+                    value={[settings.readerFontSize]}
+                    onValueChange={([v]) => run(() => setSetting("readerFontSize", String(v)))}
+                  />
+                </div>
+              </div>
+              <div className="rounded-lg border p-4">
+                <div className="mb-2 text-[11px] uppercase tracking-wide text-muted-foreground">
+                  Preview
+                </div>
+                <p
+                  className="text-justify leading-[1.9] text-foreground/90"
+                  style={{
+                    fontFamily: READER_FONTS[settings.readerFontFamily]?.stack,
+                    fontSize: settings.readerFontSize,
+                  }}
+                >
+                  The lighthouse keeper had not seen a ship in forty days. He counted them the way
+                  other men count money, and found that the dark was winning.
+                </p>
               </div>
             </CardContent>
           </Card>

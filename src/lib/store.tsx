@@ -84,6 +84,10 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     const next: Settings = {
       voice: map.get("voice") ?? DEFAULT_SETTINGS.voice,
       speed: Number(map.get("speed") ?? DEFAULT_SETTINGS.speed) || DEFAULT_SETTINGS.speed,
+      readerFontSize:
+        Number(map.get("readerFontSize") ?? DEFAULT_SETTINGS.readerFontSize) ||
+        DEFAULT_SETTINGS.readerFontSize,
+      readerFontFamily: map.get("readerFontFamily") ?? DEFAULT_SETTINGS.readerFontFamily,
     };
     setSettings(next);
     return next;

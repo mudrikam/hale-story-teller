@@ -59,6 +59,8 @@ export interface SearchHit {
 export interface Settings {
   voice: string;
   speed: number;
+  readerFontSize: number;
+  readerFontFamily: string;
 }
 
 function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {

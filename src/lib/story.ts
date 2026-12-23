@@ -30,7 +30,19 @@ export const VOICES = [
   "bm_lewis",
 ] as const;
 
-export const DEFAULT_SETTINGS = { voice: "af_heart", speed: 1 };
+export const DEFAULT_SETTINGS = {
+  voice: "af_heart",
+  speed: 1,
+  readerFontSize: 17.5,
+  readerFontFamily: "georgia",
+};
+
+/** Reading typefaces available in Settings (system stacks only - offline-first). */
+export const READER_FONTS: Record<string, { label: string; stack: string }> = {
+  georgia: { label: "Serif", stack: "Georgia, 'Times New Roman', serif" },
+  cambria: { label: "Modern", stack: "Cambria, Constantia, Georgia, serif" },
+  system: { label: "Clean", stack: "ui-sans-serif, system-ui, 'Segoe UI', sans-serif" },
+};
 
 export const MODEL_URL =
   "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/main/onnx/model.onnx";
