@@ -53,6 +53,8 @@ export interface SearchHit {
   book_id: number;
   chapter_id: number;
   page_id: number;
+  book_title: string;
+  chapter_title: string;
   page_title: string;
   snippet: string;
 }

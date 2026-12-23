@@ -58,6 +58,8 @@ pub struct SearchHit {
     pub book_id: i64,
     pub chapter_id: i64,
     pub page_id: i64,
+    pub book_title: String,
+    pub chapter_title: String,
     pub page_title: String,
     pub snippet: String,
 }

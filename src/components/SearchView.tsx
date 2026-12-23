@@ -75,7 +75,10 @@ export function SearchView({ navigate }: { navigate: (v: View) => void }) {
                 })
               }
             >
-              <div className="truncate text-sm font-medium">{hit.page_title}</div>
+              <div className="truncate text-[11px] uppercase tracking-wide text-muted-foreground">
+                {hit.book_title} - {hit.chapter_title}
+              </div>
+              <div className="mt-0.5 truncate text-sm font-medium">{hit.page_title}</div>
               <p
                 className="mt-2 line-clamp-2 text-sm text-muted-foreground [&>b]:font-semibold [&>b]:text-foreground"
                 dangerouslySetInnerHTML={{ __html: hit.snippet }}

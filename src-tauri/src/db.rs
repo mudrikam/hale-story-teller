@@ -239,7 +239,7 @@ pub fn get_settings(conn: &Connection) -> Result<Vec<(String, String)>> {
 
 pub fn search_pages(conn: &Connection, query: &str) -> Result<Vec<SearchHit>> {
     let mut stmt = conn.prepare(
-        "SELECT b.id, c.id, p.id, p.title,
+        "SELECT b.id, c.id, p.id, b.title, c.title, p.title,
                 snippet(pages_fts, 1, '<b>', '</b>', '...', 12) AS snip
          FROM pages_fts f
          JOIN pages p ON p.id = f.rowid
@@ -253,8 +253,10 @@ pub fn search_pages(conn: &Connection, query: &str) -> Result<Vec<SearchHit>> {
             book_id: r.get(0)?,
             chapter_id: r.get(1)?,
             page_id: r.get(2)?,
-            page_title: r.get(3)?,
-            snippet: r.get(4)?,
+            book_title: r.get(3)?,
+            chapter_title: r.get(4)?,
+            page_title: r.get(5)?,
+            snippet: r.get(6)?,
         })
     })?;
     rows.collect()
