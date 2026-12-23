@@ -79,7 +79,7 @@ export function HomeView({ navigate }: { navigate: (v: View) => void }) {
   }, [books, chapters, pages])
 
   const openBook = useCallback(
-    async (book: Book, resume = true) => {
+    (book: Book, resume = false) => {
       if (resume) {
         const prog = progress.get(book.id)
         if (prog) {
@@ -167,10 +167,9 @@ export function HomeView({ navigate }: { navigate: (v: View) => void }) {
         </div>
 
         {continueBook && (
-          <button
-            type="button"
-            className="mb-8 flex w-full items-center gap-5 rounded-lg border bg-card p-4 text-left shadow-sm transition-colors hover:bg-accent/40"
-            onClick={() => openBook(continueBook.book)}
+          <div
+            className="mb-8 flex w-full cursor-pointer items-center gap-5 rounded-lg border bg-card p-4 text-left shadow-sm transition-colors hover:bg-accent/40"
+            onClick={() => navigate({ name: "book", bookId: continueBook.book.id })}
           >
             <BookCover
               title={continueBook.book.title}
@@ -193,10 +192,20 @@ export function HomeView({ navigate }: { navigate: (v: View) => void }) {
                 />
               </div>
             </div>
-            <span className="shrink-0 rounded-full border px-4 py-1.5 text-xs font-medium">
-              Resume
-            </span>
-          </button>
+            <Hint label="Resume playback from where you left off">
+              <Button
+                variant="outline"
+                size="sm"
+                className="shrink-0 rounded-full px-4"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  openBook(continueBook.book)
+                }}
+              >
+                Resume
+              </Button>
+            </Hint>
+          </div>
         )}
 
         {books.length === 0 ? (

@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react"
-import { ChevronLeft, ChevronRight, ClipboardPaste, Copy, LoaderCircle, Pause, Play, RefreshCw, Trash2, Volume2, VolumeX, Zap } from "lucide-react"
+import { ChevronLeft, ChevronRight, ClipboardPaste, Copy, LoaderCircle, Pause, Play, Plus, RefreshCw, Trash2, Volume2, VolumeX, Zap } from "lucide-react"
 import { convertFileSrc } from "@tauri-apps/api/core"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
@@ -274,6 +274,25 @@ export function ReaderView({
       )
       .catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)))
   }
+
+  // Explicit New page: inserts after the CURRENT page and opens it (draft ready to paste).
+  const addPageAfterCurrent = () => {
+    if (!book || !chapter) return
+    const chapterPageList = pages
+      .filter((p) => p.chapter_id === chapter.id)
+      .sort((a, b) => a.idx - b.idx)
+    const title = `Page ${chapterPageList.length + 1}`
+    addPage(chapter.id, title)
+      .then((created) =>
+        navigate({
+          name: "reader",
+          bookId: book.id,
+          chapterId: chapter.id,
+          pageId: created.id,
+        }),
+      )
+      .catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)))
+  }
   goNextRef.current = goNext
 
   const generate = async () => {
@@ -433,6 +452,16 @@ export function ReaderView({
               onClick={goNext}
             >
               <ChevronRight />
+            </Button>
+          </Hint>
+          <Hint label="New page after this one">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="rounded-full"
+              onClick={addPageAfterCurrent}
+            >
+              <Plus />
             </Button>
           </Hint>
           <div className="mx-1 h-5 w-px shrink-0 bg-border" />
