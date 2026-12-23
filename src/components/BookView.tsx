@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { BookOpen, ImagePlus, Plus } from "lucide-react"
 import { open } from "@tauri-apps/plugin-dialog"
 import { convertFileSrc } from "@tauri-apps/api/core"
@@ -6,7 +6,8 @@ import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { BookCover } from "@/components/BookCover"
 import { Hint, InlineRename, useContextMenu } from "@/components/inline"
-import { ConfirmDialog, ErrorDialog } from "@/components/dialogs"
+import { ConfirmDialog, ErrorDialog, CharacterDialog } from "@/components/dialogs"
+import { api } from "@/lib/api"
 import { useLibrary } from "@/lib/store"
 import { cn } from "@/lib/utils"
 import type { View } from "@/lib/nav"
@@ -41,17 +42,34 @@ export function BookView({
   } = useLibrary()
   const book = books.find((b) => b.id === bookId)
   const [error, setError] = useState<string | null>(null)
-  const [confirm, setConfirm] = useState<{ kind: "chapter" | "page"; id: number; title: string } | null>(null)
+  const [confirm, setConfirm] = useState<{ kind: "chapter" | "page" | "character"; id: number; title: string } | null>(null)
   const [editingDesc, setEditingDesc] = useState(false)
   const [descDraft, setDescDraft] = useState("")
   /** Chapter id that should open in rename mode right after creation. */
   const [pendingRename, setPendingRename] = useState<number | null>(null)
   const [selectedId, setSelectedId] = useState<number | null>(null)
+  // Characters are book-scoped, loaded lazily for the open book.
+  const [characters, setCharacters] = useState<import("@/lib/api").Character[]>([])
+  const [editingCharacter, setEditingCharacter] = useState<import("@/lib/api").Character | null>(null)
+  /** null = dialog closed; a stub object = create mode. */
+  const [newCharacter, setNewCharacter] = useState<import("@/lib/api").Character | null>(null)
   const { openMenu, menuNode } = useContextMenu()
 
   const run = (fn: () => Promise<unknown>) => {
     fn().catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)))
   }
+
+  const reloadCharacters = useCallback(() => {
+    if (!book) return
+    api
+      .listCharacters(book.id)
+      .then((list) => setCharacters(list))
+      .catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)))
+  }, [book?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    reloadCharacters()
+  }, [reloadCharacters])
 
   useEffect(() => {
     if (!book) navigate({ name: "home" })
@@ -95,6 +113,22 @@ export function BookView({
     })
     if (!picked) return
     await setChapterCover(chapterId, picked)
+  }
+
+  const pickPortrait = (characterId: number) => {
+    open({
+      multiple: false,
+      directory: false,
+      filters: [{ name: "Image", extensions: ["png", "jpg", "jpeg", "webp", "gif", "svg"] }],
+    })
+      .then((picked) => {
+        if (!picked) return
+        run(async () => {
+          await api.setCharacterPortrait(characterId, picked)
+          reloadCharacters()
+        })
+      })
+      .catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)))
   }
 
   const saveDesc = () => {
@@ -368,12 +402,129 @@ export function BookView({
             </p>
           )}
         </div>
+
+        {/* Characters section */}
+        <div className="mt-10">
+          <div className="flex items-center justify-between gap-3">
+            <h3 className="font-serif text-xl">Characters</h3>
+            <Hint label="New character">
+              <Button
+                variant="outline"
+                size="sm"
+                className="gap-1.5 rounded-full px-3"
+                onClick={() =>
+                  setNewCharacter({
+                    id: 0,
+                    book_id: book.id,
+                    idx: characters.length,
+                    name: "",
+                    role: "",
+                    description: "",
+                    age: "",
+                    appearance: "",
+                    voice: "",
+                    notes: "",
+                    portrait_path: null,
+                  })
+                }
+              >
+                <Plus className="size-3.5" /> New character
+              </Button>
+            </Hint>
+          </div>
+          {characters.length > 0 ? (
+            <div className="mt-4 grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-4">
+              {characters.map((ch) => (
+                <div
+                  key={ch.id}
+                  className="group/char cursor-pointer rounded-lg border bg-card p-3 shadow-sm transition-colors hover:bg-accent/40"
+                  onClick={() => setEditingCharacter(ch)}
+                  onContextMenu={(e) =>
+                    openMenu(e, [
+                      { label: "Edit character", onSelect: () => setEditingCharacter(ch) },
+                      {
+                        label: "Change portrait",
+                        onSelect: () => pickPortrait(ch.id),
+                      },
+                      {
+                        label: "Delete character",
+                        danger: true,
+                        onSelect: () => setConfirm({ kind: "character", id: ch.id, title: ch.name }),
+                      },
+                    ])
+                  }
+                >
+                  <button
+                    type="button"
+                    className="block aspect-square w-full overflow-hidden rounded-md border border-border/60"
+                    title="Click to change portrait"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      pickPortrait(ch.id)
+                    }}
+                  >
+                    {ch.portrait_path ? (
+                      <img
+                        src={convertFileSrc(ch.portrait_path)}
+                        alt={ch.name}
+                        className="size-full object-cover"
+                        draggable={false}
+                      />
+                    ) : (
+                      <span className="grid size-full place-items-center bg-muted/50 text-muted-foreground">
+                        <ImagePlus className="size-5" />
+                      </span>
+                    )}
+                  </button>
+                  <div className="mt-2 truncate text-sm font-semibold">{ch.name}</div>
+                  {ch.role && (
+                    <div className="truncate text-[11px] uppercase tracking-wide text-muted-foreground">
+                      {ch.role}
+                    </div>
+                  )}
+                  {ch.description && (
+                    <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{ch.description}</p>
+                  )}
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="py-6 text-sm text-muted-foreground">
+              No characters yet. Add the cast of this book.
+            </p>
+          )}
+        </div>
       </div>
+
+      <CharacterDialog
+        open={!!editingCharacter || !!newCharacter}
+        character={editingCharacter ?? newCharacter}
+        onSave={(c) => {
+          setEditingCharacter(null)
+          setNewCharacter(null)
+          if (c.id === 0) {
+            const { id: _id, book_id: _bookId, idx: _idx, portrait_path: _portrait, ...rest } = c
+            run(async () => {
+              await api.createCharacter(book.id, rest)
+              reloadCharacters()
+            })
+          } else {
+            run(async () => {
+              await api.updateCharacter(c)
+              reloadCharacters()
+            })
+          }
+        }}
+        onClose={() => {
+          setEditingCharacter(null)
+          setNewCharacter(null)
+        }}
+      />
 
       <ConfirmDialog
         open={!!confirm}
         onOpenChange={(o) => !o && setConfirm(null)}
-        title={confirm?.kind === "page" ? "Delete page?" : "Delete chapter?"}
+        title={confirm?.kind === "page" ? "Delete page?" : confirm?.kind === "character" ? "Delete character?" : "Delete chapter?"}
         description={
           confirm
             ? `"${confirm.title}" will be permanently removed. This action cannot be undone.`
@@ -385,6 +536,13 @@ export function BookView({
           setConfirm(null)
           if (target.kind === "page") {
             run(() => deletePage(target.id))
+            return
+          }
+          if (target.kind === "character") {
+            run(async () => {
+              await api.deleteCharacter(target.id)
+              reloadCharacters()
+            })
             return
           }
           run(() => deleteChapter(target.id))

@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react"
 import { Button } from "@/components/ui/button"
+import { Textarea } from "@/components/ui/textarea"
+import type { Character } from "@/lib/api"
 import {
   Dialog,
   DialogContent,
@@ -160,6 +162,87 @@ export function EditNodeDialog({
             </DialogFooter>
           </>
         )}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+export function CharacterDialog({
+  open,
+  character,
+  onSave,
+  onClose,
+}: {
+  open: boolean
+  character: Character | null
+  onSave: (c: Character) => void
+  onClose: () => void
+}) {
+  const [draft, setDraft] = useState<Character | null>(character)
+
+  useEffect(() => {
+    if (open) setDraft(character ? { ...character } : null)
+  }, [open, character])
+
+  if (!draft) return null
+  const set = (k: keyof Character, v: string) => setDraft((d) => (d ? { ...d, [k]: v } : d))
+  const save = () => {
+    if (!draft.name.trim()) return
+    onSave({ ...draft, name: draft.name.trim() })
+  }
+
+  const fields: { key: keyof Character; label: string; area?: boolean }[] = [
+    { key: "role", label: "Role" },
+    { key: "age", label: "Age" },
+    { key: "appearance", label: "Appearance", area: true },
+    { key: "description", label: "Description", area: true },
+    { key: "voice", label: "Voice" },
+    { key: "notes", label: "Notes", area: true },
+  ]
+
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-h-[85vh] max-w-md overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>{character ? "Edit character" : "New character"}</DialogTitle>
+          <DialogDescription>Metadata lives with the book.</DialogDescription>
+        </DialogHeader>
+        <div className="space-y-3">
+          <Input
+            autoFocus
+            placeholder="Name"
+            value={draft.name}
+            onChange={(e) => set("name", e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && save()}
+          />
+          {fields.map((f) =>
+            f.area ? (
+              <Textarea
+                key={f.key}
+                placeholder={f.label}
+                value={String(draft[f.key] ?? "")}
+                onChange={(e) => set(f.key, e.target.value)}
+                className="min-h-16 resize-none"
+              />
+            ) : (
+              <Input
+                key={f.key}
+                placeholder={f.label}
+                value={String(draft[f.key] ?? "")}
+                onChange={(e) => set(f.key, e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && save()}
+              />
+            ),
+          )}
+        </div>
+        <DialogFooter>
+          <Button variant="outline" className="rounded-full" onClick={() => onClose()}>
+            Cancel
+          </Button>
+          <Button className="rounded-full" disabled={!draft.name.trim()} onClick={save}>
+            Save
+          </Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   )

@@ -19,6 +19,20 @@ export interface Chapter {
   cover_path: string | null;
 }
 
+export interface Character {
+  id: number;
+  book_id: number;
+  idx: number;
+  name: string;
+  role: string;
+  description: string;
+  age: string;
+  appearance: string;
+  voice: string;
+  notes: string;
+  portrait_path: string | null;
+}
+
 export interface Page {
   id: number;
   chapter_id: number;
@@ -98,6 +112,13 @@ export const api = {
   setCover: (bookId: number, srcPath: string) => call<string>("set_cover", { bookId, srcPath }),
   setChapterCover: (chapterId: number, srcPath: string) =>
     call<string>("set_chapter_cover", { chapterId, srcPath }),
+  createCharacter: (bookId: number, character: Omit<Character, "id" | "book_id" | "idx" | "portrait_path">) =>
+    call<number>("create_character", { bookId, character }),
+  listCharacters: (bookId: number) => call<Character[]>("list_characters", { bookId }),
+  updateCharacter: (character: Character) => call<void>("update_character", { character }),
+  deleteCharacter: (id: number) => call<void>("delete_character", { id }),
+  setCharacterPortrait: (characterId: number, srcPath: string) =>
+    call<string>("set_character_portrait", { characterId, srcPath }),
   downloadModel: (url: string) => call<string>("download_model", { url }),
   modelExists: () => call<boolean>("model_exists"),
   searchPages: (query: string) => call<SearchHit[]>("search_pages", { query }),
