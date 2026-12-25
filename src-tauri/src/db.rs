@@ -294,6 +294,25 @@ pub fn set_setting(conn: &Connection, key: &str, value: &str) -> Result<usize> {
     )
 }
 
+/// Turn a narrated page back into a fresh draft: drop the WAV file (caller removes it),
+/// clear words and clear the audio fields so Generate (not Regenerate) shows next.
+pub fn reset_page_audio(conn: &Connection, page_id: i64) -> Result<(String,)> {
+    let audio_path: Option<String> = conn
+        .query_row(
+            "SELECT audio_path FROM pages WHERE id = ?1",
+            params![page_id],
+            |r| r.get(0),
+        )
+        .optional()?;
+    conn.execute("DELETE FROM words WHERE page_id = ?1", params![page_id])?;
+    conn.execute("DELETE FROM settings WHERE key = ?1", params![format!("words:{page_id}")])?;
+    conn.execute(
+        "UPDATE pages SET audio_path = NULL, duration = 0, status = 'draft' WHERE id = ?1",
+        params![page_id],
+    )?;
+    Ok((audio_path.unwrap_or_default(),))
+}
+
 pub fn get_settings(conn: &Connection) -> Result<Vec<(String, String)>> {
     let mut stmt = conn.prepare("SELECT key, value FROM settings ORDER BY key")?;
     let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;

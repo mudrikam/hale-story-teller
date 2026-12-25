@@ -104,6 +104,7 @@ export const api = {
     call<number>("add_page", { chapterId, title, text }),
   listPages: (chapterId: number) => call<Page[]>("list_pages", { chapterId }),
   updatePageText: (id: number, text: string) => call<void>("update_page_text", { id, text }),
+  resetPageAudio: (id: number) => call<void>("reset_page_audio", { id }),
   updatePageTitle: (id: number, title: string) => call<void>("update_page_title", { id, title }),
   deletePage: (id: number) => call<void>("delete_page", { id }),
   getWords: (pageId: number) => call<Word[]>("get_words", { pageId }),

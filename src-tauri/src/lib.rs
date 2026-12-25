@@ -97,6 +97,7 @@ pub fn run() {
             commands::add_page,
             commands::list_pages,
             commands::update_page_text,
+            commands::reset_page_audio,
             commands::update_page_title,
             commands::delete_page,
             commands::get_words,

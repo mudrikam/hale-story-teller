@@ -120,9 +120,14 @@ export function ReaderView({
     draftDirty.current = true
     setDraft("")
     setEditing(false)
-    updatePageText(page.id, "").catch((err: unknown) =>
-      setError(err instanceof Error ? err.message : String(err)),
-    )
+    // Clear = fresh page: wipe text AND the old narration (audio, words, status).
+    // Without this the page stays "ready" and Regenerate hits stale audio state.
+    updatePageText(page.id, "")
+      .then(() => api.resetPageAudio(page.id))
+      .then(() => refresh())
+      .catch((err: unknown) =>
+        setError(err instanceof Error ? err.message : String(err)),
+      )
   }
 
   // Load karaoke units for the current page.

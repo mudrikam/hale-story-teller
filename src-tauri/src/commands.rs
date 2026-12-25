@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use base64::Engine as _;
-use rusqlite::Connection;
+use rusqlite::{Connection, OptionalExtension};
 use serde_json::json;
 use tauri::{AppHandle, Emitter, Manager, State};
 
@@ -329,8 +329,25 @@ pub fn save_page_audio_impl(
     }
     let dir = root.join("audio").join(book_id.to_string());
     std::fs::create_dir_all(&dir).map_err(|e| format!("cannot create audio folder: {e}"))?;
-    let dest = dir.join(format!("{page_id}.wav"));
+    // Unique filename per generation: overwriting the same WAV while the WebView
+    // <audio> element still holds it open fails (Windows file lock) and leaves
+    // stale/corrupt audio behind. A new path forces the element to reload.
+    let old_path: Option<String> = with_db(state, |c| {
+        c.query_row("SELECT audio_path FROM pages WHERE id = ?1", [page_id], |r| {
+            r.get::<_, Option<String>>(0)
+        })
+        .optional()
+        .map(|o| o.flatten())
+    })?;
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let dest = dir.join(format!("{page_id}-{stamp}.wav"));
     std::fs::write(&dest, &bytes).map_err(|e| format!("cannot write audio file: {e}"))?;
+    if let Some(old) = old_path.filter(|p| !p.is_empty()) {
+        let _ = std::fs::remove_file(old); // best-effort cleanup; lock-safe to skip
+    }
     let path_str = dest.to_string_lossy().into_owned();
     with_db(state, |c| {
         c.execute(
@@ -339,6 +356,16 @@ pub fn save_page_audio_impl(
         )
     })?;
     Ok(path_str)
+}
+
+#[tauri::command]
+pub fn reset_page_audio(state: State<AppState>, id: i64) -> Result<(), String> {
+    let (old_path,) = with_db(&state, |c| db::reset_page_audio(c, id))?;
+    if !old_path.is_empty() {
+        // Best-effort: the WebView may still hold the file open; orphan is harmless.
+        let _ = std::fs::remove_file(old_path);
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -606,13 +633,55 @@ mod tests {
             db: Mutex::new(Some(conn)),
             data_root: Mutex::new(Some(root.clone())),
         };
-        let out = save_page_audio_impl(&state, book, page, b64).unwrap();
-        let expected = root.join("audio").join(book.to_string()).join(format!("{page}.wav"));
-        assert_eq!(PathBuf::from(&out), expected);
-        assert!(expected.is_file());
+        let out = save_page_audio_impl(&state, book, page, b64.clone()).unwrap();
+        assert!(out.starts_with(root.join("audio").join(book.to_string()).to_str().unwrap()));
+        assert!(PathBuf::from(&out).is_file());
+        // Regenerating writes a NEW file (no overwrite lock) and removes the old one.
+        let out2 = save_page_audio_impl(&state, book, page, b64).unwrap();
+        assert_ne!(out, out2);
+        assert!(PathBuf::from(&out2).is_file());
+        assert!(!PathBuf::from(&out).is_file());
         let pages = db::list_pages(state.db.lock().unwrap().as_ref().unwrap(), ch).unwrap();
         assert_eq!(pages[0].status, "ready");
-        assert_eq!(pages[0].audio_path.as_deref(), Some(expected.to_str().unwrap()));
+        assert_eq!(pages[0].audio_path.as_deref(), Some(out2.as_str()));
+    }
+
+    #[test]
+    fn reset_page_audio_clears_narration() {
+        let root = temp_dir("reset_root");
+        let cfg = temp_dir("reset_cfg");
+        let conn = init_core(&root, &cfg).unwrap();
+        let book = db::create_book(&conn, "B", "", None).unwrap();
+        let ch = db::add_chapter(&conn, book, 0, "C").unwrap();
+        let page = db::add_page(&conn, ch, 0, "Page", "text").unwrap();
+
+        let mut wav = vec![0u8; 44 + 8];
+        wav[..4].copy_from_slice(b"RIFF");
+        wav[8..12].copy_from_slice(b"WAVE");
+        let b64 = STANDARD.encode(&wav);
+
+        let state = AppState {
+            db: Mutex::new(Some(conn)),
+            data_root: Mutex::new(Some(root.clone())),
+        };
+        let out = save_page_audio_impl(&state, book, page, b64).unwrap();
+        assert!(PathBuf::from(&out).is_file());
+
+        let guard = state.db.lock().unwrap();
+        let c = guard.as_ref().unwrap();
+        c.execute(
+            "INSERT INTO words (page_id, idx, text, start, end, char_start, char_end) VALUES (?1, 0, 'x', 0, 0, 0, 0)",
+            [page],
+        )
+        .unwrap();
+        db::set_setting(c, &format!("words:{page}"), "[]").unwrap();
+
+        db::reset_page_audio(c, page).unwrap();
+        let pages = db::list_pages(c, ch).unwrap();
+        assert_eq!(pages[0].status, "draft");
+        assert_eq!(pages[0].audio_path, None);
+        assert_eq!(pages[0].duration, 0.0);
+        assert_eq!(db::get_words(c, page).unwrap().len(), 0);
     }
 
     #[test]
