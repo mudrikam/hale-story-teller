@@ -15,6 +15,9 @@ import { synthesizeAndSavePage } from "@/lib/ttsEngine"
 import { api, type Word } from "@/lib/api"
 import type { View } from "@/lib/nav"
 
+/** Cross-navigation intent (ReaderView remounts per page via key={view.pageId}). */
+let pendingAuto: "play" | "gen" | null = null
+
 export function ReaderView({
   view,
   navigate,
@@ -41,6 +44,7 @@ export function ReaderView({
   const audioRef = useRef<HTMLAudioElement | null>(null)
   const resumePos = useRef(0)
   const goNextRef = useRef<() => void>(() => {})
+  const autoAdvanceRef = useRef<() => void>(() => {})
   const [words, setWords] = useState<Word[]>([])
   const [time, setTime] = useState(0)
   const [audioDuration, setAudioDuration] = useState(0)
@@ -55,6 +59,8 @@ export function ReaderView({
   const [toast, setToast] = useState("")
   const [draft, setDraft] = useState(page?.text ?? "")
   const [editing, setEditing] = useState(false)
+  /** Play the audio as soon as generation finishes (manual and auto flows). */
+  const [wantPlay, setWantPlay] = useState(false)
   const draftDirty = useRef(false)
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -71,6 +77,27 @@ export function ReaderView({
     setEditing(false)
     setAudioMissing(false)
   }, [page?.id])
+
+  // Consume cross-navigation intent on mount: play a generated page, or
+  // auto-generate a draft page with text (then auto-play via wantPlay).
+  useEffect(() => {
+    if (pendingAuto === "play") {
+      pendingAuto = null
+      setWantPlay(true)
+    } else if (pendingAuto === "gen") {
+      pendingAuto = null
+      if (ready) setWantPlay(true)
+      else if (page && page.text.trim()) generate()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // Start playback as soon as audio is ready and playback was requested.
+  useEffect(() => {
+    if (!ready || !wantPlay) return
+    setWantPlay(false)
+    audioRef.current?.play().catch((err: unknown) => setError(String(err)))
+  }, [ready, wantPlay])
 
   // Apply player volume to the audio element (media props are not reactive in React).
   useEffect(() => {
@@ -283,6 +310,19 @@ export function ReaderView({
       .catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)))
   }
 
+  // End-of-playback auto-advance: next page ready -> play it; next page draft
+  // with text -> auto-generate (then auto-play); empty/absent -> stay. The old
+  // auto-create of a blank page when narration finished is gone.
+  const autoAdvance = () => {
+    if (!book || !next) return
+    const nextPage = pages.find((p) => p.id === next.pageId)
+    if (!nextPage) return
+    if (nextPage.status === "ready" && nextPage.audio_path) pendingAuto = "play"
+    else if (nextPage.text.trim()) pendingAuto = "gen"
+    else return
+    navigate({ name: "reader", bookId: book.id, chapterId: next.chapterId, pageId: next.pageId })
+  }
+
   // Explicit New page: inserts after the CURRENT page and opens it (draft ready to paste).
   const addPageAfterCurrent = () => {
     if (!book || !chapter) return
@@ -302,6 +342,7 @@ export function ReaderView({
       .catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)))
   }
   goNextRef.current = goNext
+  autoAdvanceRef.current = autoAdvance
 
   const generate = async () => {
     if (!book || !chapter || !page || !dataRoot) return
@@ -312,6 +353,7 @@ export function ReaderView({
       }
       setGenerating(true)
       setGenProgress("")
+      setWantPlay(true)
       if (draftDirty.current) {
         await updatePageText(page.id, text)
         draftDirty.current = false
@@ -329,6 +371,7 @@ export function ReaderView({
       setAudioMissing(false)
       await refresh()
     } catch (err) {
+      setWantPlay(false)
       setError(err instanceof Error ? err.message : String(err))
     } finally {
       setGenerating(false)
@@ -710,7 +753,7 @@ export function ReaderView({
               onPause={() => setPlaying(false)}
               onEnded={() => {
                 setPlaying(false)
-                goNextRef.current()
+                autoAdvanceRef.current()
               }}
               onError={() => {
                 // File gone from disk: treat the page as un-narrated (Generate bar returns).
