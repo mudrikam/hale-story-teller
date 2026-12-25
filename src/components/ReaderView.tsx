@@ -228,33 +228,34 @@ export function ReaderView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view.pageId])
 
-  // Highlight granularity: sentence units are REAL timing data (per-sentence synthesis).
-  // "word" mode interpolates word spans within each sentence proportionally to token
-  // length - an estimate for the highlight visual only; nothing is persisted.
+  // Highlight granularity: the engine returns REAL per-word timestamps, so word mode
+  // maps them directly. Sentence mode groups consecutive words by punctuation in the
+  // page text (a [.!?] before the next word ends the sentence unit).
   const displayUnits = useMemo(() => {
     if (!page) return []
-    if (settings.readerHighlight !== "word") {
-      return words.map((u) => ({ start: u.start, end: u.end, charStart: u.char_start, charEnd: u.char_end }))
-    }
+    const unit = (u: Word) => ({ start: u.start, end: u.end, charStart: u.char_start, charEnd: u.char_end })
+    if (settings.readerHighlight === "word") return words.map(unit)
     const out: { start: number; end: number; charStart: number; charEnd: number }[] = []
-    for (const u of words) {
-      const span = u.end - u.start
-      const total = u.char_end - u.char_start
-      if (span <= 0 || total <= 0) continue
-      const text = page.text.slice(u.char_start, u.char_end)
-      let pos = 0
-      for (const token of text.match(/\S+/g) ?? []) {
-        const idx = text.indexOf(token, pos)
-        if (idx < 0) continue
-        out.push({
-          start: u.start + (idx / total) * span,
-          end: u.start + ((idx + token.length) / total) * span,
-          charStart: u.char_start + idx,
-          charEnd: u.char_start + idx + token.length,
-        })
-        pos = idx + token.length
-      }
+    let group: Word[] = []
+    const flush = () => {
+      if (!group.length) return
+      const first = group[0]
+      const last = group[group.length - 1]
+      out.push({
+        start: first.start,
+        end: last.end,
+        charStart: first.char_start,
+        charEnd: last.char_end,
+      })
+      group = []
     }
+    for (let i = 0; i < words.length; i++) {
+      const w = words[i]
+      group.push(w)
+      const upto = i + 1 < words.length ? words[i + 1].char_start : page.text.length
+      if (/[.!?]/.test(page.text.slice(w.char_end, upto))) flush()
+    }
+    flush()
     return out
   }, [page, words, settings.readerHighlight])
 

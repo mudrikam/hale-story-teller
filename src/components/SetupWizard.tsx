@@ -1,36 +1,37 @@
 import { useEffect, useState } from "react"
-import { CheckCircle2, Download, FolderOpen, LoaderCircle } from "lucide-react"
+import { CheckCircle2, FolderOpen, PackageCheck } from "lucide-react"
 import { listen } from "@tauri-apps/api/event"
 import { open } from "@tauri-apps/plugin-dialog"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { api } from "@/lib/api"
-import { MODEL_URL } from "@/lib/story"
 import { useLibrary } from "@/lib/store"
 
-interface DownloadProgress {
-  name: string
-  downloaded: number
-  total: number | null
+interface TtsProvisionEvent {
+  stage: string
+  detail: string
+  pct: number
 }
 
-function fmtBytes(n: number): string {
-  if (n >= 1024 * 1024 * 1024) return `${(n / (1024 * 1024 * 1024)).toFixed(2)} GB`
-  if (n >= 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(1)} MB`
-  if (n >= 1024) return `${(n / 1024).toFixed(0)} KB`
-  return `${n} B`
+const STAGE_LABEL: Record<string, string> = {
+  "download-python": "Downloading Python runtime",
+  "pip-bootstrap": "Preparing package installer",
+  "install-torch": "Downloading torch (GPU) - one time",
+  "install-engine": "Installing the Kokoro engine",
+  done: "Engine installed",
+  error: "Install failed",
 }
 
 export function SetupWizard({ bootError }: { bootError: string | null }) {
   const { completeSetup, modelReady, dataRoot } = useLibrary()
-  const [progress, setProgress] = useState<DownloadProgress | null>(null)
+  const [provision, setProvision] = useState<TtsProvisionEvent | null>(null)
   const [working, setWorking] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [root, setRoot] = useState<string | null>(null)
 
   useEffect(() => {
     let unlisten: (() => void) | null = null
-    listen<DownloadProgress>("model-download", (e) => setProgress(e.payload))
+    listen<TtsProvisionEvent>("hale-tts-status", (e) => setProvision(e.payload))
       .then((fn) => {
         unlisten = fn
       })
@@ -40,6 +41,38 @@ export function SetupWizard({ bootError }: { bootError: string | null }) {
     }
   }, [])
 
+  // Engine auto-install: the moment a data folder exists and the engine is missing,
+  // provisioning starts (this is the "one click" step - no manual download UI).
+  useEffect(() => {
+    if (!(root || dataRoot) || modelReady) return
+    let cancelled = false
+    ;(async () => {
+      try {
+        const status = await api.ttsStatus()
+        if (cancelled || status.ready || status.provisioning) return
+        setWorking(true)
+        await api.ttsProvision()
+      } catch (err) {
+        if (!cancelled) setError(err instanceof Error ? err.message : String(err))
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [root, dataRoot, modelReady])
+
+  // When the engine finishes installing, boot the library.
+  useEffect(() => {
+    if (!provision || provision.stage !== "done") return
+    ;(async () => {
+      try {
+        await completeSetup(root ?? dataRoot ?? (await api.getDataRoot()))
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err))
+      }
+    })()
+  }, [provision, root, dataRoot, completeSetup])
+
   const pickFolder = async () => {
     setError(null)
     const picked = await open({ directory: true, multiple: false, title: "Choose data folder" })
@@ -48,32 +81,12 @@ export function SetupWizard({ bootError }: { bootError: string | null }) {
       setWorking(true)
       await api.initDataRoot(picked)
       setRoot(picked)
-      const exists = await api.modelExists()
-      if (exists) {
-        await completeSetup(picked)
-      }
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     } finally {
       setWorking(false)
     }
   }
-
-  const download = async () => {
-    setError(null)
-    try {
-      setWorking(true)
-      await api.downloadModel(MODEL_URL)
-      await completeSetup(root ?? dataRoot ?? (await api.getDataRoot()))
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
-    } finally {
-      setWorking(false)
-    }
-  }
-
-  const pct =
-    progress && progress.total ? Math.min(100, Math.round((progress.downloaded / progress.total) * 100)) : null
 
   return (
     <div className="grid min-h-svh place-items-center bg-background p-6">
@@ -96,7 +109,7 @@ export function SetupWizard({ bootError }: { bootError: string | null }) {
             <div className="min-w-0 flex-1">
               <div className="text-sm font-medium">Choose your data folder</div>
               <div className="mb-2 text-xs text-muted-foreground">
-                Books, audio and the voice model all live here. Nothing is written anywhere else.
+                Books, audio and the engine cache all live here. Nothing is written anywhere else.
               </div>
               {(root || dataRoot) && (
                 <div className="mb-2 truncate text-xs text-muted-foreground">{root ?? dataRoot}</div>
@@ -125,42 +138,34 @@ export function SetupWizard({ bootError }: { bootError: string | null }) {
                   : "mt-0.5 text-muted-foreground"
               }
             >
-              {modelReady ? <CheckCircle2 className="size-5" /> : <Download className="size-5" />}
+              {modelReady ? <CheckCircle2 className="size-5" /> : <PackageCheck className="size-5" />}
             </span>
             <div className="min-w-0 flex-1">
-              <div className="text-sm font-medium">Download the Kokoro voice model</div>
+              <div className="text-sm font-medium">Install the TTS engine</div>
               <div className="mb-2 text-xs text-muted-foreground">
-                About 310 MB, one time. Runs fully offline afterwards.
+                The Python Kokoro engine, installed into your data folder. Large download (~3 GB),
+                one time. Runs fully offline afterwards.
               </div>
               {modelReady ? (
                 <div className="text-xs font-medium text-green-600 dark:text-green-400">
-                  Model is ready.
+                  Engine is ready.
                 </div>
               ) : (
-                <Button
-                  size="sm"
-                  className="rounded-full"
-                  disabled={working || (!root && !dataRoot)}
-                  onClick={() => {
-                    download().catch((err: unknown) =>
-                      setError(err instanceof Error ? err.message : String(err)),
-                    )
-                  }}
-                >
-                  {working ? <LoaderCircle className="animate-spin" /> : <Download />} Download
-                </Button>
+                <div className="text-xs text-muted-foreground">
+                  Waiting for the data folder.
+                </div>
               )}
-              {progress && !modelReady && (
+              {provision && !modelReady && (
                 <div className="mt-2 space-y-1">
                   <div className="h-1.5 overflow-hidden rounded-full bg-muted">
                     <div
                       className="h-full rounded-full bg-primary transition-all"
-                      style={{ width: pct != null ? `${pct}%` : "35%" }}
+                      style={{ width: `${Math.max(4, provision.pct)}%` }}
                     />
                   </div>
-                  <div className="text-xs tabular-nums text-muted-foreground">
-                    {progress.name}: {fmtBytes(progress.downloaded)}
-                    {progress.total ? ` / ${fmtBytes(progress.total)}` : ""}
+                  <div className="text-xs text-muted-foreground">
+                    {STAGE_LABEL[provision.stage] ?? provision.stage}
+                    {provision.detail ? `: ${provision.detail}` : ""}
                   </div>
                 </div>
               )}

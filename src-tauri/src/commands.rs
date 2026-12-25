@@ -13,27 +13,6 @@ use crate::models::{Book, Chapter, Character, Page, Progress, SearchHit};
 pub const DATA_ROOT_ERR: &str =
     "Data folder is not configured. Complete the setup wizard first.";
 
-const ENGINE_MODEL_ID_DIR: &str = "hexgrad/Kokoro-82M";
-/// Official ONNX export of Kokoro v1.0 (fp32) - the source the wizard model URL points to.
-/// hexgrad/Kokoro-82M hosts only .pth weights; the ONNX lives in the onnx-community export.
-const ENGINE_MODEL_URL_DEFAULT: &str =
-    "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/main/onnx/model.onnx";
-/// Small config/tokenizer files required by transformers.js next to the model.
-const ENGINE_SMALL_FILES: [(&str, &str); 3] = [
-    (
-        "config.json",
-        "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/main/config.json",
-    ),
-    (
-        "tokenizer.json",
-        "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/main/tokenizer.json",
-    ),
-    (
-        "tokenizer_config.json",
-        "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/main/tokenizer_config.json",
-    ),
-];
-
 #[derive(Default)]
 pub struct AppState {
     pub db: Mutex<Option<Connection>>,
@@ -432,20 +411,45 @@ pub fn set_chapter_cover(
     Ok(path_str)
 }
 
-fn engine_dir(state: &AppState) -> Result<PathBuf, String> {
-    Ok(data_root(&state)?.join("engine"))
-}
-
-fn layout_dir(state: &AppState) -> Result<PathBuf, String> {
-    Ok(engine_dir(state)?.join(ENGINE_MODEL_ID_DIR))
+#[tauri::command]
+pub fn tts_status(state: State<AppState>) -> Result<serde_json::Value, String> {
+    let root = data_root(&state)?;
+    Ok(json!({
+        "ready": crate::tts::engine_ready(&root),
+        "provisioning": !crate::tts::provisioning_done(),
+        "server_up": crate::tts::server_up(),
+        "url": format!("http://127.0.0.1:{}/tts", crate::tts::TTS_PORT),
+    }))
 }
 
 #[tauri::command]
-pub fn model_exists_impl(state: &AppState) -> Result<bool, String> {
-    let layout = layout_dir(state)?;
-    Ok(layout.join("onnx/model.onnx").is_file()
-        && layout.join("config.json").is_file()
-        && layout.join("tokenizer.json").is_file())
+pub fn tts_provision(app: AppHandle, state: State<AppState>) -> Result<(), String> {
+    let root = data_root(&state)?;
+    crate::tts::provision(app, root);
+    Ok(())
+}
+
+/// Synthesize `text` via the engine server; returns wav base64 + real word timings.
+/// The caller (frontend) persists audio + words through the usual save commands.
+#[tauri::command]
+pub async fn tts_generate(
+    state: State<'_, AppState>,
+    text: String,
+    voice: String,
+    speed: f64,
+) -> Result<serde_json::Value, String> {
+    let root = data_root(&state)?;
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        crate::tts::generate_blocking(&root, &text, &voice, speed)
+    })
+    .await
+    .map_err(|e| format!("tts join: {e}"))??;
+    Ok(json!({
+        "wav_b64": result.wav_b64,
+        "sample_rate": result.sample_rate,
+        "duration": result.duration,
+        "words": result.words,
+    }))
 }
 
 /// Info for the Settings "MCP Server" card: where the sidecar binary is, the
@@ -472,103 +476,6 @@ pub fn mcp_start(app: AppHandle, state: State<AppState>, port: u16) -> Result<()
 pub fn mcp_stop() -> Result<(), String> {
     crate::mcp::stop();
     Ok(())
-}
-
-#[tauri::command]
-pub fn model_exists(state: State<AppState>) -> Result<bool, String> {
-    model_exists_impl(&state)
-}
-
-/// Streaming download with progress callbacks. Writes to <dest>.part, renames on success.
-fn stream_download(
-    mut on_progress: impl FnMut(u64, Option<u64>),
-    url: &str,
-    dest: &Path,
-) -> Result<(), String> {
-    let response = ureq::get(url)
-        .call()
-        .map_err(|e| format!("download failed ({url}): {e}"))?;
-    let status = response.status().as_u16();
-    if status != 200 {
-        return Err(format!("download failed ({url}): HTTP {status}"));
-    }
-    let total: Option<u64> = response
-        .headers()
-        .get("content-length")
-        .and_then(|v| v.to_str().ok())
-        .and_then(|s| s.parse().ok());
-    let mut reader = response.into_body().into_reader();
-
-    if let Some(parent) = dest.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| format!("cannot create target folder: {e}"))?;
-    }
-    let part = dest.with_extension("part");
-    let mut file = std::fs::File::create(&part).map_err(|e| format!("cannot create temp file: {e}"))?;
-
-    use std::io::Read;
-    let mut buf = [0u8; 262_144];
-    let mut downloaded: u64 = 0;
-    loop {
-        let n = reader
-            .read(&mut buf)
-            .map_err(|e| format!("download interrupted: {e}"))?;
-        if n == 0 {
-            break;
-        }
-        std::io::Write::write_all(&mut file, &buf[..n])
-            .map_err(|e| format!("cannot write download: {e}"))?;
-        downloaded += n as u64;
-        on_progress(downloaded, total);
-    }
-    drop(file);
-    if downloaded == 0 {
-        let _ = std::fs::remove_file(&part);
-        return Err(format!("download produced an empty file: {url}"));
-    }
-    if let Some(total) = total {
-        if downloaded != total {
-            let _ = std::fs::remove_file(&part);
-            return Err(format!(
-                "download incomplete: got {downloaded} of {total} bytes from {url}"
-            ));
-        }
-    }
-    if dest.exists() {
-        std::fs::remove_file(dest).map_err(|e| format!("cannot replace old file: {e}"))?;
-    }
-    std::fs::rename(&part, dest).map_err(|e| format!("cannot finalize download: {e}"))?;
-    Ok(())
-}
-
-#[tauri::command]
-pub fn download_model(app: AppHandle, state: State<AppState>, url: String) -> Result<String, String> {
-    let engine = engine_dir(&state)?;
-    let contract_file = engine.join("kokoro-v1_0.onnx");
-    let url = if url.trim().is_empty() { ENGINE_MODEL_URL_DEFAULT.to_string() } else { url };
-    stream_download(
-        |downloaded, total| {
-            let _ = app.emit(
-                "model-download",
-                json!({ "name": "kokoro-v1_0.onnx", "downloaded": downloaded, "total": total }),
-            );
-        },
-        &url,
-        &contract_file,
-    )?;
-
-    // transformers.js layout the engine loads from: <engine>/<model_id>/onnx/model.onnx
-    let layout = layout_dir(&state)?;
-    let layout_model = layout.join("onnx/model.onnx");
-    std::fs::create_dir_all(layout_model.parent().unwrap())
-        .map_err(|e| format!("cannot create engine layout: {e}"))?;
-    std::fs::copy(&contract_file, &layout_model)
-        .map_err(|e| format!("cannot copy model into engine layout: {e}"))?;
-
-    for (name, file_url) in ENGINE_SMALL_FILES {
-        let dest = layout.join(name);
-        stream_download(|_, _| {}, file_url, &dest)?;
-    }
-    Ok(contract_file.to_string_lossy().into_owned())
 }
 
 #[cfg(test)]
@@ -685,42 +592,12 @@ mod tests {
     }
 
     #[test]
-    fn model_exists_tracks_layout_files() {
-        let root = temp_dir("model_root");
-        let cfg = temp_dir("model_cfg");
-        let conn = init_core(&root, &cfg).unwrap();
-        let state = AppState {
-            db: Mutex::new(Some(conn)),
-            data_root: Mutex::new(Some(root.clone())),
-        };
-        assert!(!model_exists_impl(&state).unwrap());
-        let layout = root.join("engine").join(ENGINE_MODEL_ID_DIR);
-        std::fs::create_dir_all(layout.join("onnx")).unwrap();
-        for f in ["config.json", "tokenizer.json"] {
-            std::fs::write(layout.join(f), b"{}").unwrap();
-        }
-        std::fs::write(layout.join("onnx/model.onnx"), b"onnx").unwrap();
-        assert!(model_exists_impl(&state).unwrap());
-    }
-
-    #[test]
-    #[ignore = "hits the network; run with: cargo test -- --ignored"]
-    fn stream_download_live_fetches_small_file() {
-        let root = temp_dir("live_dl");
-        let dest = root.join("config.json");
-        let mut last = (0u64, None::<u64>);
-        stream_download(
-            |d, t| last = (d, t),
-            ENGINE_SMALL_FILES[0].1,
-            &dest,
-        )
-        .unwrap();
-        assert!(dest.is_file());
-        assert!(std::fs::metadata(&dest).unwrap().len() > 40);
-        assert!(last.0 > 40);
-        assert_eq!(last.0, last.1.unwrap_or(last.0));
-        // Valid JSON.
-        let text = std::fs::read_to_string(&dest).unwrap();
-        assert!(text.trim_start().starts_with('{'));
+    fn engine_ready_checks_python() {
+        let root = temp_dir("tts_engine_root");
+        assert!(!crate::tts::engine_ready(&root));
+        let engine = root.join("engine").join("tts");
+        std::fs::create_dir_all(&engine).unwrap();
+        std::fs::write(engine.join("python.exe"), b"stub").unwrap();
+        assert!(crate::tts::engine_ready(&root));
     }
 }

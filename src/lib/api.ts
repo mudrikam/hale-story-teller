@@ -124,8 +124,15 @@ export const api = {
     call<{ running: boolean; port: number; url: string; db_path: string; data_root: string }>("mcp_info"),
   mcpStart: (port: number) => call<void>("mcp_start", { port }),
   mcpStop: () => call<void>("mcp_stop"),
-  downloadModel: (url: string) => call<string>("download_model", { url }),
-  modelExists: () => call<boolean>("model_exists"),
+  ttsStatus: () =>
+    call<{ ready: boolean; provisioning: boolean; server_up: boolean; url: string }>("tts_status"),
+  ttsProvision: () => call<void>("tts_provision"),
+  ttsGenerate: (text: string, voice: string, speed: number) =>
+    call<{ wav_b64: string; sample_rate: number; duration: number; words: number[][] }>("tts_generate", {
+      text,
+      voice,
+      speed,
+    }),
   searchPages: (query: string) => call<SearchHit[]>("search_pages", { query }),
   saveProgress: (chapterId: number, pageId: number, position: number) =>
     call<void>("save_progress", { chapterId, pageId, position }),

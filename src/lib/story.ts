@@ -57,9 +57,6 @@ export const READER_FONTS: Record<string, { label: string; group: "Serif" | "San
   corbel: { label: "Corbel", group: "Sans", stack: "Corbel, Candara, sans-serif" },
 };
 
-export const MODEL_URL =
-  "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/main/onnx/model.onnx";
-
 export function fmtTime(s: number): string {
   s = Math.max(0, Math.floor(s));
   const m = Math.floor(s / 60);

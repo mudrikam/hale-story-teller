@@ -19,7 +19,6 @@ import {
   type Word,
 } from "./api";
 import { DEFAULT_SETTINGS } from "./story";
-import { resetTts } from "./ttsEngine";
 
 export type BootStatus = "loading" | "unconfigured" | "ready" | "error";
 
@@ -105,7 +104,8 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     setStatus("loading");
     try {
       const root = await api.getDataRoot();
-      const ready = await api.modelExists();
+      const status = await api.ttsStatus();
+      const ready = status.ready;
       if (!mounted.current) return;
       setDataRoot(root);
       setModelReady(ready);
@@ -139,9 +139,8 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
 
   const completeSetup = useCallback(
     async (root: string) => {
-      resetTts();
       setDataRoot(root);
-      setModelReady(await api.modelExists());
+      setModelReady((await api.ttsStatus()).ready);
       await Promise.all([reload(), loadSettings()]);
       setStatus("ready");
     },
