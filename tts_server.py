@@ -7,6 +7,7 @@ import base64
 import io
 import json
 import os
+import re
 import sys
 import threading
 import time as _time
@@ -40,6 +41,9 @@ def build_word_index(results, text):
 
     Chunk-local timestamps get every prior chunk's duration added. Tokens that
     cannot be located are skipped (best-effort, playback never depends on it).
+    Returns (words, sentences): words = per-word [start, end, char_start, char_end];
+    sentences = per-sentence units built by grouping words on [.!?] boundaries -
+    computed here (server side) so the app never has to guess grouping.
     """
     words = []
     cursor = 0
@@ -61,7 +65,22 @@ def build_word_index(results, text):
             wcur = p + len(tok)
         cursor = cstart + len(g)
         base += len(r.audio) / RATE
-    return words
+
+    sentences = []
+    group = None
+    for w in words:
+        if group is None:
+            group = [w[0], w[1], w[2], w[3]]
+        else:
+            group[1] = w[1]
+            group[3] = w[3]
+        tail = text[w[3]:w[3] + 3]
+        if re.search(r"[.!?]", tail) or w[3] >= len(text.rstrip()):
+            sentences.append([group[0], group[1], group[2], group[3]])
+            group = None
+    if group is not None:
+        sentences.append([group[0], group[1], group[2], group[3]])
+    return words, sentences
 
 
 def watchdog():
@@ -112,6 +131,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             with lock:
                 results = list(get_pipeline(lang)(text, voice=voice, speed=speed))
+                words, sentences = build_word_index(results, text)
         except Exception as e:
             return self._json(500, {"error": f"synthesis failed: {e}"})
         audio = torch.cat([r.audio for r in results]).numpy() if results else None
@@ -123,7 +143,8 @@ class Handler(BaseHTTPRequestHandler):
             "wav_b64": base64.b64encode(buf.getvalue()).decode(),
             "sample_rate": RATE,
             "duration": round(len(audio) / RATE, 3),
-            "words": build_word_index(results, text),
+            "words": words,
+            "sentences": sentences,
         })
 
 

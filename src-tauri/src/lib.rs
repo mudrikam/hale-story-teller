@@ -94,6 +94,8 @@ pub fn run() {
             commands::delete_page,
             commands::get_words,
             commands::save_page_audio,
+            commands::save_narration,
+            commands::get_sentences,
             commands::set_cover,
             commands::tts_status,
             commands::tts_provision,

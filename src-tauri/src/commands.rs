@@ -449,7 +449,46 @@ pub async fn tts_generate(
         "sample_rate": result.sample_rate,
         "duration": result.duration,
         "words": result.words,
+        "sentences": result.sentences,
     }))
+}
+
+/// Persist the engine narration for a page in one shot: word timings + sentence
+/// units into their tables (replaces the settings-cache workaround entirely).
+#[tauri::command]
+pub fn save_narration(
+    state: State<AppState>,
+    page_id: i64,
+    words: Vec<(String, f64, f64, i64, i64)>,
+    sentences: Vec<(f64, f64, i64, i64)>,
+) -> Result<(), String> {
+    let guard = state.db.lock().map_err(|e| e.to_string())?;
+    let conn = guard.as_ref().ok_or_else(|| DATA_ROOT_ERR.to_string())?;
+    db::save_narration(conn, page_id, &words, &sentences).map_err(|e| e.to_string())
+}
+
+#[derive(serde::Serialize)]
+pub struct SentenceUnitOut {
+    pub idx: i64,
+    pub start: f64,
+    pub end: f64,
+    pub char_start: i64,
+    pub char_end: i64,
+}
+
+#[tauri::command]
+pub fn get_sentences(state: State<AppState>, page_id: i64) -> Result<Vec<SentenceUnitOut>, String> {
+    with_db(&state, |c| db::get_sentences(c, page_id)).map(|rows| {
+        rows.into_iter()
+            .map(|r| SentenceUnitOut {
+                idx: r.idx,
+                start: r.start,
+                end: r.end,
+                char_start: r.char_start,
+                char_end: r.char_end,
+            })
+            .collect()
+    })
 }
 
 /// Info for the Settings "MCP Server" card: where the sidecar binary is, the
@@ -599,5 +638,42 @@ mod tests {
         std::fs::create_dir_all(&engine).unwrap();
         std::fs::write(engine.join("python.exe"), b"stub").unwrap();
         assert!(crate::tts::engine_ready(&root));
+    }
+
+    #[test]
+    fn save_narration_roundtrip_replaces_rows() {
+        let root = temp_dir("narr_root");
+        let cfg = temp_dir("narr_cfg");
+        let conn = init_core(&root, &cfg).unwrap();
+        let book = db::create_book(&conn, "B", "", None).unwrap();
+        let ch = db::add_chapter(&conn, book, 0, "C").unwrap();
+        let page = db::add_page(&conn, ch, 0, "Page", "Hello there. Nice day.").unwrap();
+
+        let words = vec![
+            ("Hello".into(), 0.1, 0.3, 0, 5),
+            ("there.".into(), 0.3, 0.6, 6, 12),
+            ("Nice".into(), 0.8, 1.0, 13, 17),
+            ("day.".into(), 1.0, 1.2, 18, 22),
+        ];
+        let sentences = vec![(0.1, 0.6, 0, 12), (0.8, 1.2, 13, 22)];
+        db::save_narration(&conn, page, &words, &sentences).unwrap();
+
+        let got_words = db::get_words(&conn, page).unwrap();
+        assert_eq!(got_words.len(), 4);
+        assert_eq!(got_words[1].text, "there.");
+        let got_sentences = db::get_sentences(&conn, page).unwrap();
+        assert_eq!(got_sentences.len(), 2);
+        assert_eq!(got_sentences[0].char_start, 0);
+        assert_eq!(got_sentences[1].char_end, 22);
+
+        // Regeneration replaces rows (no duplicates).
+        db::save_narration(&conn, page, &[("One".into(), 0.0, 0.5, 0, 3)], &[(0.0, 0.5, 0, 3)]).unwrap();
+        assert_eq!(db::get_words(&conn, page).unwrap().len(), 1);
+        assert_eq!(db::get_sentences(&conn, page).unwrap().len(), 1);
+
+        // Clearing the page wipes narration.
+        db::reset_page_audio(&conn, page).unwrap();
+        assert!(db::get_words(&conn, page).unwrap().is_empty());
+        assert!(db::get_sentences(&conn, page).unwrap().is_empty());
     }
 }

@@ -329,6 +329,7 @@ pub struct TtsResult {
     pub sample_rate: u32,
     pub duration: f64,
     pub words: Vec<[f64; 4]>,
+    pub sentences: Vec<[f64; 4]>,
 }
 
 /// Ensure engine + server are ready, then synthesize `text`.
@@ -354,8 +355,19 @@ pub fn generate_blocking(
     if parsed.get("error").is_some() {
         return Err(format!("TTS engine error: {}", parsed["error"].as_str().unwrap_or("unknown")));
     }
-    let words: Vec<[f64; 4]> = parsed["words"]
-        .as_array()
+    let words: Vec<[f64; 4]> = parse_pairs(parsed.get("words"));
+    let sentences: Vec<[f64; 4]> = parse_pairs(parsed.get("sentences"));
+    Ok(TtsResult {
+        wav_b64: parsed["wav_b64"].as_str().unwrap_or_default().to_string(),
+        sample_rate: parsed["sample_rate"].as_u64().unwrap_or(24000) as u32,
+        duration: parsed["duration"].as_f64().unwrap_or(0.0),
+        words,
+        sentences,
+    })
+}
+
+fn parse_pairs(v: Option<&serde_json::Value>) -> Vec<[f64; 4]> {
+    v.and_then(|v| v.as_array())
         .map(|a| {
             a.iter()
                 .filter_map(|w| {
@@ -369,11 +381,5 @@ pub fn generate_blocking(
                 })
                 .collect()
         })
-        .unwrap_or_default();
-    Ok(TtsResult {
-        wav_b64: parsed["wav_b64"].as_str().unwrap_or_default().to_string(),
-        sample_rate: parsed["sample_rate"].as_u64().unwrap_or(24000) as u32,
-        duration: parsed["duration"].as_f64().unwrap_or(0.0),
-        words,
-    })
+        .unwrap_or_default()
 }

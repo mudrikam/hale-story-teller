@@ -5,6 +5,7 @@ use crate::models::{Book, Chapter, Character, Page, Progress, SearchHit, Word};
 
 pub fn migrate(conn: &Connection) -> Result<()> {
     conn.execute_batch(include_str!("../migrations/001_init.sql"))?;
+    conn.execute_batch(include_str!("../migrations/002_narration.sql"))?;
     // 002: books.description + chapters.cover_path - added after 001 shipped; idempotent.
     let has_description: i64 = conn.query_row(
         "SELECT COUNT(*) FROM pragma_table_info('books') WHERE name = 'description'",
@@ -262,6 +263,63 @@ pub fn get_words(conn: &Connection, page_id: i64) -> Result<Vec<Word>> {
     rows.collect()
 }
 
+/// Replace the narration data for a page in one transaction: word timings plus
+/// pre-grouped sentence units (engine ground truth). Delete-then-insert keeps
+/// idx sequences clean on regeneration.
+pub fn save_narration(
+    conn: &Connection,
+    page_id: i64,
+    words: &[(String, f64, f64, i64, i64)],
+    sentences: &[(f64, f64, i64, i64)],
+) -> Result<()> {
+    let tx = conn.unchecked_transaction()?;
+    tx.execute("DELETE FROM words WHERE page_id = ?1", params![page_id])?;
+    tx.execute(
+        "DELETE FROM sentence_units WHERE page_id = ?1",
+        params![page_id],
+    )?;
+    for (i, (text, start, end, cs, ce)) in words.iter().enumerate() {
+        tx.execute(
+            "INSERT INTO words (page_id, idx, text, start, end, char_start, char_end)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![page_id, i as i64, text, start, end, cs, ce],
+        )?;
+    }
+    for (i, (start, end, cs, ce)) in sentences.iter().enumerate() {
+        tx.execute(
+            "INSERT INTO sentence_units (page_id, idx, start, end, char_start, char_end)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![page_id, i as i64, start, end, cs, ce],
+        )?;
+    }
+    tx.commit()
+}
+
+pub struct SentenceUnit {
+    pub idx: i64,
+    pub start: f64,
+    pub end: f64,
+    pub char_start: i64,
+    pub char_end: i64,
+}
+
+pub fn get_sentences(conn: &Connection, page_id: i64) -> Result<Vec<SentenceUnit>> {
+    let mut stmt = conn.prepare(
+        "SELECT idx, start, end, char_start, char_end
+         FROM sentence_units WHERE page_id = ?1 ORDER BY idx",
+    )?;
+    let rows = stmt.query_map(params![page_id], |r| {
+        Ok(SentenceUnit {
+            idx: r.get(0)?,
+            start: r.get(1)?,
+            end: r.get(2)?,
+            char_start: r.get(3)?,
+            char_end: r.get(4)?,
+        })
+    })?;
+    rows.collect()
+}
+
 pub fn save_progress(conn: &Connection, chapter_id: i64, page_id: i64, position: f64) -> Result<usize> {
     conn.execute(
         "INSERT INTO progress (chapter_id, page_id, position) VALUES (?1, ?2, ?3)
@@ -301,11 +359,17 @@ pub fn reset_page_audio(conn: &Connection, page_id: i64) -> Result<(String,)> {
         .query_row(
             "SELECT audio_path FROM pages WHERE id = ?1",
             params![page_id],
-            |r| r.get(0),
+            |r| r.get::<_, Option<String>>(0),
         )
-        .optional()?;
+        .optional()
+        .map(|o| o.flatten())?;
     conn.execute("DELETE FROM words WHERE page_id = ?1", params![page_id])?;
+    conn.execute(
+        "DELETE FROM sentence_units WHERE page_id = ?1",
+        params![page_id],
+    )?;
     conn.execute("DELETE FROM settings WHERE key = ?1", params![format!("words:{page_id}")])?;
+    conn.execute("DELETE FROM settings WHERE key = ?1", params![format!("sentences:{page_id}")])?;
     conn.execute(
         "UPDATE pages SET audio_path = NULL, duration = 0, status = 'draft' WHERE id = ?1",
         params![page_id],

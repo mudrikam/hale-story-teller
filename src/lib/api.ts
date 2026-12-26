@@ -108,6 +108,13 @@ export const api = {
   updatePageTitle: (id: number, title: string) => call<void>("update_page_title", { id, title }),
   deletePage: (id: number) => call<void>("delete_page", { id }),
   getWords: (pageId: number) => call<Word[]>("get_words", { pageId }),
+  saveNarration: (
+    pageId: number,
+    words: [string, number, number, number, number][],
+    sentences: [number, number, number, number][],
+  ) => call<void>("save_narration", { pageId, words, sentences }),
+  getSentences: (pageId: number) =>
+    call<{ idx: number; start: number; end: number; char_start: number; char_end: number }[]>("get_sentences", { pageId }),
   savePageAudio: (bookId: number, pageId: number, bytesBase64: string) =>
     call<string>("save_page_audio", { bookId, pageId, bytesBase64 }),
   setCover: (bookId: number, srcPath: string) => call<string>("set_cover", { bookId, srcPath }),
@@ -128,7 +135,7 @@ export const api = {
     call<{ ready: boolean; provisioning: boolean; server_up: boolean; url: string }>("tts_status"),
   ttsProvision: () => call<void>("tts_provision"),
   ttsGenerate: (text: string, voice: string, speed: number) =>
-    call<{ wav_b64: string; sample_rate: number; duration: number; words: number[][] }>("tts_generate", {
+    call<{ wav_b64: string; sample_rate: number; duration: number; words: number[][]; sentences: number[][] }>("tts_generate", {
       text,
       voice,
       speed,

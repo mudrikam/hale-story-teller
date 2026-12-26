@@ -11,6 +11,7 @@ import { Hint, InlineRename } from "@/components/inline"
 import { ErrorDialog } from "@/components/dialogs"
 import { useLibrary } from "@/lib/store"
 import { activeUnit, fmtTime, READER_FONTS } from "@/lib/story"
+import type { SentenceUnit } from "@/lib/store"
 import { synthesizeAndSavePage } from "@/lib/ttsEngine"
 import { api, type Word } from "@/lib/api"
 import type { View } from "@/lib/nav"
@@ -35,6 +36,7 @@ export function ReaderView({
     updatePageText,
     updatePageTitle,
     getWords,
+    getSentences,
     refresh,
   } = useLibrary()
   const book = books.find((b) => b.id === view.bookId)
@@ -228,13 +230,34 @@ export function ReaderView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view.pageId])
 
-  // Highlight granularity: the engine returns REAL per-word timestamps, so word mode
-  // maps them directly. Sentence mode groups consecutive words by punctuation in the
-  // page text (a [.!?] before the next word ends the sentence unit).
+  // Highlight granularity: the engine returns REAL per-word timestamps plus
+  // pre-grouped sentence units (computed server-side from the same timings).
+  // Word mode maps words directly; sentence mode maps the engine's sentence units.
+  const [sentences, setSentences] = useState<SentenceUnit[]>([])
+  useEffect(() => {
+    if (!page || !ready) return
+    let live = true
+    getSentences(page.id)
+      .then((s) => {
+        if (live) setSentences(s)
+      })
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [page, ready, getSentences])
+
   const displayUnits = useMemo(() => {
     if (!page) return []
-    const unit = (u: Word) => ({ start: u.start, end: u.end, charStart: u.char_start, charEnd: u.char_end })
+    const unit = (u: { start: number; end: number; char_start: number; char_end: number }) => ({
+      start: u.start,
+      end: u.end,
+      charStart: u.char_start,
+      charEnd: u.char_end,
+    })
     if (settings.readerHighlight === "word") return words.map(unit)
+    if (sentences.length) return sentences.map(unit)
+    // Fallback when sentence units are absent (older generations): group words here.
     const out: { start: number; end: number; charStart: number; charEnd: number }[] = []
     let group: Word[] = []
     const flush = () => {
@@ -257,7 +280,7 @@ export function ReaderView({
     }
     flush()
     return out
-  }, [page, words, settings.readerHighlight])
+  }, [page, words, sentences, settings.readerHighlight])
 
   const active = useMemo(() => activeUnit(displayUnits, time), [displayUnits, time])
 

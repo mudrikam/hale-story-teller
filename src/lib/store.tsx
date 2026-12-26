@@ -48,13 +48,29 @@ interface LibraryContextValue {
   setChapterCover: (chapterId: number, srcPath: string) => Promise<void>;
   setSetting: (key: string, value: string) => Promise<void>;
   getWords: (pageId: number) => Promise<Word[]>;
+  getSentences: (pageId: number) => Promise<SentenceUnit[]>;
   searchPages: (query: string) => Promise<SearchHit[]>;
+}
+
+export interface SentenceUnit {
+  idx: number;
+  start: number;
+  end: number;
+  char_start: number;
+  char_end: number;
 }
 
 const LibraryContext = createContext<LibraryContextValue | null>(null);
 
 // Sentence units are immutable per page render, so cache them per session.
 const wordsCache = new Map<number, Word[]>();
+const sentencesCache = new Map<number, SentenceUnit[]>();
+
+/** Seed the session caches right after generation (the reader already has the data). */
+export function primeNarration(pageId: number, words: Word[], sentences: SentenceUnit[]) {
+  wordsCache.set(pageId, words);
+  sentencesCache.set(pageId, sentences);
+}
 
 export function LibraryProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<BootStatus>("loading");
@@ -220,6 +236,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     async (id: number) => {
       await api.deletePage(id);
       wordsCache.delete(id);
+      sentencesCache.delete(id);
       await reload();
     },
     [reload],
@@ -262,18 +279,17 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   const getWords = useCallback(async (pageId: number) => {
     const cached = wordsCache.get(pageId);
     if (cached) return cached;
-    const fromDb = await api.getWords(pageId);
-    if (fromDb.length > 0) {
-      wordsCache.set(pageId, fromDb);
-      return fromDb;
-    }
-    // Contract gap: units were persisted under settings "words:<pageId>".
-    const rows = await api.getSettings();
-    const raw = new Map(rows).get(`words:${pageId}`);
-    if (!raw) return [];
-    const words = JSON.parse(raw) as Word[];
+    const words = await api.getWords(pageId);
     wordsCache.set(pageId, words);
     return words;
+  }, []);
+
+  const getSentences = useCallback(async (pageId: number) => {
+    const cached = sentencesCache.get(pageId);
+    if (cached) return cached;
+    const sentences = await api.getSentences(pageId);
+    sentencesCache.set(pageId, sentences);
+    return sentences;
   }, []);
 
   const searchPages = useCallback((query: string) => api.searchPages(query), []);
@@ -306,6 +322,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
         setChapterCover,
         setSetting,
         getWords,
+        getSentences,
         searchPages,
       }}
     >
