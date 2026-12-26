@@ -78,10 +78,20 @@ pub fn start(port: u16, data_root: &str, app: AppHandle) -> Result<(), String> {
 }
 
 pub fn stop() {
+    let port = PORT.load(Ordering::SeqCst);
     SHUTDOWN.store(true, Ordering::SeqCst);
     // Nudge the accept loop out of its sleep by connecting once.
-    if let Ok(s) = TcpStream::connect(("127.0.0.1", PORT.load(Ordering::SeqCst))) {
+    if let Ok(s) = TcpStream::connect(("127.0.0.1", port)) {
         drop(s);
+    }
+    // DETERMINISTIC shutdown: wait until the port is actually free (connection
+    // refused), up to ~2s. Without this, an immediate restart races the dying
+    // listener and fails with os error 10048 (address already in use).
+    for _ in 0..100 {
+        if TcpStream::connect(("127.0.0.1", port)).is_err() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
     }
     RUNNING.store(false, Ordering::SeqCst);
 }
