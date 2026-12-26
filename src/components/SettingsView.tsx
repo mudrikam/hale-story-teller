@@ -737,7 +737,7 @@ export function SettingsView() {
                                   })
                                 }
                               >
-                                Open
+                                Activate
                               </Button>
                               <Button
                                 variant="ghost"
