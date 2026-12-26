@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { ChevronLeft, ChevronRight, ClipboardPaste, Copy, Plus, Tag, Trash2 } from "lucide-react"
+import { ChevronLeft, ChevronRight, ClipboardPaste, Copy, Pencil, Plus, Tag, Trash2 } from "lucide-react"
 import { convertFileSrc } from "@tauri-apps/api/core"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
@@ -268,9 +268,9 @@ export function ReaderView({
     }
   }, [chapter, page, ready])
 
-  // Autosave text edits (2s debounce) while in draft mode.
+  // Autosave text edits (2s debounce) - draft pages and EDITED ready pages.
   useEffect(() => {
-    if (!page || ready) return
+    if (!page) return
     const t = setTimeout(() => {
       if (!draftDirty.current) return
       draftDirty.current = false
@@ -514,7 +514,6 @@ export function ReaderView({
   autoAdvanceRef.current = autoAdvance
 
   const generate = async (autoPlay = true) => {
-    generateRef.current = generate
     if (!book || !chapter || !page || !dataRoot) return
     const text = !ready && draftDirty.current ? draft : page.text
     // Regenerate keeps the listening position on the fresh file (no auto-play):
@@ -564,6 +563,9 @@ export function ReaderView({
       setGenerating(false)
     }
   }
+  // Assign AFTER the definition: the gen publication's run closure reads this
+  // ref, and it must point at the real function before the first call.
+  generateRef.current = generate
 
   const copy = () => {
     if (!page) return
@@ -723,6 +725,23 @@ export function ReaderView({
               <Copy />
             </Button>
           </Hint>
+          {ready && !editing && (
+            <Hint label="Edit page text (narration is kept; Regenerate realigns it)">
+              <Button
+                variant="ghost"
+                size="icon"
+                className="rounded-full"
+                onClick={() => {
+                  if (!page) return
+                  draftDirty.current = true
+                  setDraft(page.text)
+                  setEditing(true)
+                }}
+              >
+                <Pencil />
+              </Button>
+            </Hint>
+          )}
           <div className="mx-1 h-5 w-px shrink-0 bg-border" />
           <Hint label="Paste from clipboard">
             <Button variant="ghost" size="icon" className="rounded-full" onClick={pasteFromClipboard}>
@@ -742,7 +761,7 @@ export function ReaderView({
         </div>
       </div>
 
-      {ready ? (
+      {ready && !editing ? (
         <div className="relative flex-1 min-h-0">
           <div className="h-full overflow-y-auto px-6 py-10 sm:px-14" style={paperStyle}>
           <div className="relative isolate mx-auto max-w-[680px]">
@@ -801,7 +820,7 @@ export function ReaderView({
       ) : (
         <div className="relative flex-1 min-h-0">
           <div className="h-full overflow-y-auto px-6 py-10" style={paperStyle}>
-            {!draft.trim() && !editing ? (
+            {!draft.trim() && !editing && !ready ? (
               <div className="mt-20 text-center">
                 <p className="font-serif text-base italic text-muted-foreground/80">
                   This page is empty. Paste your story or start writing.
