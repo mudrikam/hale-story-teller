@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { ChevronLeft, ChevronRight, ClipboardPaste, Copy, Pencil, Plus, Tag, Trash2 } from "lucide-react"
+import { Check, ChevronLeft, ChevronRight, ClipboardPaste, Copy, Pencil, Plus, Tag, Trash2 } from "lucide-react"
 import { convertFileSrc } from "@tauri-apps/api/core"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
@@ -845,23 +845,43 @@ export function ReaderView({
                 </div>
               </div>
             ) : editing ? (
-              <Textarea
-                autoFocus
-                value={draft}
-                onChange={(e) => {
-                  draftDirty.current = true
-                  setDraft(e.target.value)
-                }}
-                onBlur={() => setEditing(false)}
-                placeholder="Start writing..."
-                className="min-h-[55vh] resize-none border-0 bg-transparent p-0 font-serif shadow-none focus-visible:ring-0"
-                style={{
-                  fontFamily: readerFontStack,
-                  fontSize: settings.readerFontSize,
-                  lineHeight: settings.readerLineHeight,
-                  letterSpacing: `${settings.readerLetterSpacing}px`,
-                }}
-              />
+              <>
+                <div className="mb-2 flex justify-end">
+                  <Button
+                    size="sm"
+                    className="rounded-full"
+                    onClick={() => {
+                      setEditing(false)
+                      // Save immediately - "done" must not wait for the 2s autosave.
+                      if (page && draftDirty.current) {
+                        draftDirty.current = false
+                        updatePageText(page.id, draft).catch((err: unknown) =>
+                          setError(err instanceof Error ? err.message : String(err)),
+                        )
+                      }
+                    }}
+                  >
+                    <Check /> Done editing
+                  </Button>
+                </div>
+                <Textarea
+                  autoFocus
+                  value={draft}
+                  onChange={(e) => {
+                    draftDirty.current = true
+                    setDraft(e.target.value)
+                  }}
+                  onBlur={() => setEditing(false)}
+                  placeholder="Start writing..."
+                  className="min-h-[55vh] resize-none border-0 bg-transparent p-0 font-serif shadow-none focus-visible:ring-0"
+                  style={{
+                    fontFamily: readerFontStack,
+                    fontSize: settings.readerFontSize,
+                    lineHeight: settings.readerLineHeight,
+                    letterSpacing: `${settings.readerLetterSpacing}px`,
+                  }}
+                />
+              </>
             ) : (
               <p
                 className="cursor-text whitespace-pre-wrap text-justify text-foreground/90"
