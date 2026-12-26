@@ -78,8 +78,10 @@ export function SettingsView() {
               type="button"
               onClick={() => setTab(t.id)}
               className={cn(
-                "rounded-full border border-border px-4 py-1.5 text-sm hover:bg-accent",
-                tab === t.id && "border-transparent bg-primary text-primary-foreground",
+                "rounded-full border border-border px-4 py-1.5 text-sm",
+                tab === t.id
+                  ? "border-transparent bg-primary text-primary-foreground"
+                  : "hover:bg-accent",
               )}
             >
               {t.label}
