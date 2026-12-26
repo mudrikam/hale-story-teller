@@ -554,8 +554,45 @@ fn dispatch(name: &str, args: &Value) -> Result<Value, String> {
         "set_chapter_cover" => op_set_chapter_cover(args),
         "get_progress" => op_get_progress(args),
         "model_status" => op_model_status(args),
+        "set_prompt" => op_set_prompt(args),
+        "get_prompts" => op_get_prompts(args),
         _ => Err(format!("unknown tool: {name}")),
     }
+}
+
+/// Generic descriptive-prompt setter: entity_kind (book|chapter|page|character),
+/// entity_id, field (artstyle/cover/negative/setting/scene/mood/characters/camera/look), value.
+fn op_set_prompt(args: &Value) -> Result<Value, String> {
+    let kind = arg_str(args, "entity_kind").unwrap_or_default();
+    if !matches!(kind.as_str(), "book" | "chapter" | "page" | "character") {
+        return Err("entity_kind must be book, chapter, page, or character".into());
+    }
+    let id = args
+        .get(&format!("{kind}_id"))
+        .and_then(|v| v.as_i64())
+        .or_else(|| args.get("entity_id").and_then(|v| v.as_i64()))
+        .ok_or_else(|| format!("missing {kind}_id"))?;
+    let field = arg_str(args, "field").ok_or("missing field")?;
+    let value = arg_str(args, "value").unwrap_or_default();
+    let c = db()?;
+    crate::db::set_prompt(&c, &kind, id, &field, &value).map_err(|e| e.to_string())?;
+    Ok(json!({"ok": true}))
+}
+
+fn op_get_prompts(args: &Value) -> Result<Value, String> {
+    let kind = arg_str(args, "entity_kind").unwrap_or_default();
+    let id = args
+        .get(&format!("{kind}_id"))
+        .and_then(|v| v.as_i64())
+        .or_else(|| args.get("entity_id").and_then(|v| v.as_i64()))
+        .ok_or_else(|| format!("missing {kind}_id"))?;
+    let c = db()?;
+    let rows = crate::db::get_prompts(&c, &kind, id).map_err(|e| e.to_string())?;
+    let mut map = serde_json::Map::new();
+    for (k, v) in rows {
+        map.insert(k, json!(v));
+    }
+    Ok(json!({kind: {"id": id, "prompts": map}}))
 }
 
 /// (name, description, schema-properties, required) - mirrors the app's data model.
@@ -599,6 +636,8 @@ fn tools() -> Value {
         tool("set_cover", "Set a book's cover from a local image path.", obj(p(&[("book_id", int()), ("image_path", s())]), json!(["book_id", "image_path"]))),
         tool("set_chapter_cover", "Set a chapter's cover from a local image path.", obj(p(&[("chapter_id", int()), ("image_path", s())]), json!(["chapter_id", "image_path"]))),
         tool("get_progress", "Reading progress of a chapter (page + position).", obj(p(&[("chapter_id", int())]), json!(["chapter_id"]))),
+        tool("set_prompt", "Store one descriptive prompt field. entity_kind: book|chapter|page|character; entity_id; field: book=artstyle|cover|negative, chapter=setting, page=scene|mood|characters|camera, character=look; value (empty clears).", obj(p(&[("entity_kind", s()), ("entity_id", int()), ("field", s()), ("value", os())]), json!(["entity_kind", "entity_id", "field"]))),
+        tool("get_prompts", "Read all prompt fields of one entity as a map.", obj(p(&[("entity_kind", s()), ("entity_id", int())]), json!(["entity_kind", "entity_id"]))),
         tool("model_status", "Whether the local TTS model files are present.", obj(p(&[]), json!([]))),
     ])
 }
@@ -631,6 +670,7 @@ fn handle_jsonrpc(req: &Value) -> Option<Value> {
                             | "add_page" | "update_page_text" | "update_page_title" | "delete_page"
                             | "create_character" | "update_character" | "delete_character"
                             | "set_character_portrait" | "set_cover" | "set_chapter_cover"
+                            | "set_prompt"
                     ) {
                         notify_library_changed();
                     }

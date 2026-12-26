@@ -22,6 +22,7 @@ import { BookCover } from "@/components/BookCover"
 import { Hint, InlineRename, useContextMenu } from "@/components/inline"
 import { exportBookZipFlow, exportChapterZipFlow, exportPageZipFlow, useExportFlows } from "@/lib/export"
 import { ConfirmDialog, ErrorDialog, ExportDoneDialog, ExportingToast, NewBookDialog } from "@/components/dialogs"
+import { PromptDialog } from "@/components/PromptDialog"
 import { useLibrary } from "@/lib/store"
 import { useSidebar } from "@/components/ui/sidebar"
 import type { View } from "@/lib/nav"
@@ -109,6 +110,7 @@ export function AppSidebar({
 
   const [exportedPath, setExportedPath] = useState<string | null>(null)
   const { exporting, runExport } = useExportFlows(setError, setExportedPath)
+  const [chapterPromptId, setChapterPromptId] = useState<number | null>(null)
   const run = (fn: () => Promise<unknown>) => {
     fn().catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)))
   }
@@ -329,6 +331,10 @@ export function AppSidebar({
                                         onSelect: () => newPage(chapter),
                                       },
                                       {
+                                        label: "Edit prompt",
+                                        onSelect: () => setChapterPromptId(chapter.id),
+                                      },
+                                      {
                                         label: "Export as ZIP...",
                                         onSelect: () => runExport(chapter.title, () => exportChapterZipFlow(chapter.id, chapter.title)),
                                       },
@@ -511,6 +517,17 @@ export function AppSidebar({
       <ErrorDialog error={error} onOpenChange={(o) => !o && setError(null)} />
       <ExportDoneDialog path={exportedPath} onOpenChange={(o) => !o && setExportedPath(null)} />
       <ExportingToast label={exporting} />
+      <PromptDialog
+        open={chapterPromptId !== null}
+        onOpenChange={(o) => !o && setChapterPromptId(null)}
+        entityKind="chapter"
+        entityId={chapterPromptId ?? 0}
+        title="Chapter prompt"
+        description="Setting and atmosphere. It is inherited by every page scene in this chapter."
+        fields={[
+          { key: "setting", label: "Setting", placeholder: "a coastal town at dusk, salt wind, quiet streets" },
+        ]}
+      />
       {menuNode}
     </Sidebar>
   )

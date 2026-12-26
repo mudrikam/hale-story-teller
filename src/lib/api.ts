@@ -132,6 +132,10 @@ export const api = {
   exportPageZip: (pageId: number, path: string) => call<string>("export_page_zip", { pageId, path }),
   exportChapterZip: (chapterId: number, path: string) => call<string>("export_chapter_zip", { chapterId, path }),
   exportBookZip: (bookId: number, path: string) => call<string>("export_book_zip", { bookId, path }),
+  setPrompt: (entityKind: string, entityId: number, field: string, value: string) =>
+    call<void>("set_prompt", { entityKind, entityId, field, value }),
+  getPrompts: (entityKind: string, entityId: number) =>
+    call<Record<string, string>>("get_prompts", { entityKind, entityId }),
   mcpStart: (port: number) => call<void>("mcp_start", { port }),
   mcpStop: () => call<void>("mcp_stop"),
   ttsStatus: () =>

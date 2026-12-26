@@ -357,6 +357,36 @@ pub fn save_page_audio(
     save_page_audio_impl(&state, book_id, page_id, bytes_base64)
 }
 
+/// Set one descriptive prompt field (entity_kind: book|chapter|page|character).
+#[tauri::command]
+pub fn set_prompt(
+    state: State<AppState>,
+    app: AppHandle,
+    entity_kind: String,
+    entity_id: i64,
+    field: String,
+    value: String,
+) -> Result<(), String> {
+    with_db(&state, |c| {
+        db::set_prompt(c, &entity_kind, entity_id, &field, &value)
+    })?;
+    let _ = app.emit("hale-library-changed", ());
+    Ok(())
+}
+
+/// Read all prompt fields of one entity as a map.
+#[tauri::command]
+pub fn get_prompts(
+    state: State<AppState>,
+    entity_kind: String,
+    entity_id: i64,
+) -> Result<std::collections::HashMap<String, String>, String> {
+    with_db(&state, |c| {
+        db::get_prompts(c, &entity_kind, entity_id)
+            .map(|rows| rows.into_iter().collect())
+    })
+}
+
 #[tauri::command]
 pub fn set_cover(state: State<AppState>, book_id: i64, src_path: String) -> Result<String, String> {
     let root = data_root(&state)?;

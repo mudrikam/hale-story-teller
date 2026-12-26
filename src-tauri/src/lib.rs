@@ -95,6 +95,8 @@ pub fn run() {
             commands::list_pages,
             commands::update_page_text,
             commands::reset_page_audio,
+            commands::set_prompt,
+            commands::get_prompts,
             export::export_page_zip,
             export::export_chapter_zip,
             export::export_book_zip,

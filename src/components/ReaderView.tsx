@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { ChevronLeft, ChevronRight, ClipboardPaste, Copy, LoaderCircle, Pause, Play, Plus, RefreshCw, SkipBack, Trash2, Volume2, VolumeX, Zap } from "lucide-react"
+import { ChevronLeft, ChevronRight, ClipboardPaste, Copy, LoaderCircle, Pause, Play, Plus, RefreshCw, SkipBack, Tag, Trash2, Volume2, VolumeX, Zap } from "lucide-react"
 import { convertFileSrc } from "@tauri-apps/api/core"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
@@ -9,6 +9,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { BookCover } from "@/components/BookCover"
 import { Hint, InlineRename } from "@/components/inline"
 import { ErrorDialog } from "@/components/dialogs"
+import { PromptDialog } from "@/components/PromptDialog"
 import { useLibrary } from "@/lib/store"
 import { activeUnit, fmtTime, READER_FONTS } from "@/lib/story"
 import type { SentenceUnit } from "@/lib/store"
@@ -66,6 +67,7 @@ export function ReaderView({
   const draftDirty = useRef(false)
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const genTimer = useRef<ReturnType<typeof setInterval> | null>(null)
+  const [promptOpen, setPromptOpen] = useState(false)
 
   const ready = page?.status === "ready" && !!page.audio_path && !audioMissing
   const duration = audioDuration || (words.length ? words[words.length - 1].end : 0) || page?.duration || 0
@@ -583,6 +585,16 @@ export function ReaderView({
               <Plus />
             </Button>
           </Hint>
+          <Hint label="Page illustration prompt">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="rounded-full"
+              onClick={() => setPromptOpen(true)}
+            >
+              <Tag />
+            </Button>
+          </Hint>
           <div className="mx-1 h-5 w-px shrink-0 bg-border" />
           <Hint label="Paste from clipboard">
             <Button variant="ghost" size="icon" className="rounded-full" onClick={pasteFromClipboard}>
@@ -876,6 +888,22 @@ export function ReaderView({
       </div>
 
       <ErrorDialog error={error} onOpenChange={(o) => !o && setError(null)} />
+      {page && (
+        <PromptDialog
+          open={promptOpen}
+          onOpenChange={setPromptOpen}
+          entityKind="page"
+          entityId={page.id}
+          title="Page prompt"
+          description="Scene description for illustration. The book art style and chapter setting are added automatically when composing."
+          fields={[
+            { key: "scene", label: "Scene", placeholder: "Rinka kneels in tall grass, a yellow dog asleep nearby" },
+            { key: "mood", label: "Mood", placeholder: "calm, wistful, golden hour" },
+            { key: "characters", label: "Characters in scene", placeholder: "Rinka, The Dog" },
+            { key: "camera", label: "Camera / framing", placeholder: "wide shot, low angle" },
+          ]}
+        />
+      )}
     </div>
   )
 }

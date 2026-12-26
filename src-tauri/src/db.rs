@@ -6,6 +6,7 @@ use crate::models::{Book, Chapter, Character, Page, Progress, SearchHit, Word};
 pub fn migrate(conn: &Connection) -> Result<()> {
     conn.execute_batch(include_str!("../migrations/001_init.sql"))?;
     conn.execute_batch(include_str!("../migrations/002_narration.sql"))?;
+    conn.execute_batch(include_str!("../migrations/003_prompts.sql"))?;
     // 002: books.description + chapters.cover_path - added after 001 shipped; idempotent.
     let has_description: i64 = conn.query_row(
         "SELECT COUNT(*) FROM pragma_table_info('books') WHERE name = 'description'",
@@ -56,6 +57,32 @@ pub fn update_book_description(conn: &Connection, id: i64, description: &str) ->
         params![description, id],
     )?;
     Ok(())
+}
+
+/// One descriptive prompt field per entity ('book'/'chapter'/'page'/'character').
+/// Empty value deletes the row so the table stays lean.
+pub fn set_prompt(conn: &Connection, entity_kind: &str, entity_id: i64, field: &str, value: &str) -> Result<()> {
+    if value.is_empty() {
+        conn.execute(
+            "DELETE FROM prompt_metadata WHERE entity_kind = ?1 AND entity_id = ?2 AND field = ?3",
+            params![entity_kind, entity_id, field],
+        )?;
+    } else {
+        conn.execute(
+            "INSERT INTO prompt_metadata (entity_kind, entity_id, field, value) VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT(entity_kind, entity_id, field) DO UPDATE SET value = excluded.value",
+            params![entity_kind, entity_id, field, value],
+        )?;
+    }
+    Ok(())
+}
+
+pub fn get_prompts(conn: &Connection, entity_kind: &str, entity_id: i64) -> Result<Vec<(String, String)>> {
+    let mut stmt = conn.prepare(
+        "SELECT field, value FROM prompt_metadata WHERE entity_kind = ?1 AND entity_id = ?2 ORDER BY field",
+    )?;
+    let rows = stmt.query_map(params![entity_kind, entity_id], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    rows.collect()
 }
 
 pub fn list_books(conn: &Connection) -> Result<Vec<Book>> {

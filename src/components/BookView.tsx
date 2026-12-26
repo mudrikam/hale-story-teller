@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react"
-import { BookOpen, ImagePlus, Plus } from "lucide-react"
+import { BookOpen, ImagePlus, Plus, Tag } from "lucide-react"
 import { open } from "@tauri-apps/plugin-dialog"
 import { convertFileSrc } from "@tauri-apps/api/core"
 import { Button } from "@/components/ui/button"
@@ -7,6 +7,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { BookCover } from "@/components/BookCover"
 import { Hint, InlineRename, useContextMenu } from "@/components/inline"
 import { exportChapterZipFlow, exportPageZipFlow, useExportFlows } from "@/lib/export"
+import { PromptDialog } from "@/components/PromptDialog"
 import { ConfirmDialog, ErrorDialog, ExportDoneDialog, ExportingToast, CharacterDialog } from "@/components/dialogs"
 import { api } from "@/lib/api"
 import { useLibrary } from "@/lib/store"
@@ -58,6 +59,8 @@ export function BookView({
 
   const [exportedPath, setExportedPath] = useState<string | null>(null)
   const { exporting, runExport } = useExportFlows(setError, setExportedPath)
+  const [promptOpen, setPromptOpen] = useState(false)
+  const [chapterPromptOpen, setChapterPromptOpen] = useState<number | null>(null)
   const run = (fn: () => Promise<unknown>) => {
     fn().catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)))
   }
@@ -215,6 +218,16 @@ export function BookView({
                   <span>{fmtDuration(totalDuration)} of audio</span>
                 </>
               )}
+              <Hint label="Illustration prompts">
+                <button
+                  type="button"
+                  className="flex items-center gap-1.5 rounded-full border border-border/60 px-2 py-0.5 text-[11px] hover:bg-accent"
+                  onClick={() => setPromptOpen(true)}
+                >
+                  <Tag className="size-3" />
+                  Prompts
+                </button>
+              </Hint>
             </div>
 
             <div className="mt-3 flex gap-2">
@@ -269,6 +282,10 @@ export function BookView({
                       {
                         label: "Change cover",
                         onSelect: () => run(() => changeChapterCover(chapter.id)),
+                      },
+                      {
+                        label: "Edit prompt",
+                        onSelect: () => setChapterPromptOpen(chapter.id),
                       },
                       {
                         label: "Export as ZIP...",
@@ -563,6 +580,30 @@ export function BookView({
       <ErrorDialog error={error} onOpenChange={(o) => !o && setError(null)} />
       <ExportDoneDialog path={exportedPath} onOpenChange={(o) => !o && setExportedPath(null)} />
       <ExportingToast label={exporting} />
+      <PromptDialog
+        open={promptOpen}
+        onOpenChange={setPromptOpen}
+        entityKind="book"
+        entityId={book.id}
+        title="Book prompts"
+        description="Descriptive prompt fields. They compose into the final image prompt with chapter and page context."
+        fields={[
+          { key: "artstyle", label: "Art style", placeholder: "soft watercolor children's book illustration, pastel palette, gentle outlines" },
+          { key: "cover", label: "Cover illustration", placeholder: "Rinka on the doorstep, holding her bag, morning light" },
+          { key: "negative", label: "Avoid (negative)", placeholder: "photorealistic, gore, text, watermark" },
+        ]}
+      />
+      <PromptDialog
+        open={chapterPromptOpen !== null}
+        onOpenChange={(o) => !o && setChapterPromptOpen(null)}
+        entityKind="chapter"
+        entityId={chapterPromptOpen ?? 0}
+        title="Chapter prompt"
+        description="Setting and atmosphere. It is inherited by every page scene in this chapter."
+        fields={[
+          { key: "setting", label: "Setting", placeholder: "a coastal town at dusk, salt wind, quiet streets" },
+        ]}
+      />
       {menuNode}
     </div>
   )
