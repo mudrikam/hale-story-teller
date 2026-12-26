@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react"
-import { Copy, FolderOpen } from "lucide-react"
+import { Copy, FolderOpen, RotateCcw } from "lucide-react"
 import { openPath } from "@tauri-apps/plugin-opener"
 import { api } from "@/lib/api"
 import { Input } from "@/components/ui/input"
@@ -325,6 +325,15 @@ export function SettingsView() {
                       value={settings.themeColor || "#7c3aed"}
                       onChange={(e) => run(() => setSetting("themeColor", e.target.value))}
                     />
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="rounded-full"
+                      disabled={!settings.themeColor}
+                      onClick={() => run(() => setSetting("themeColor", ""))}
+                    >
+                      <RotateCcw /> Reset
+                    </Button>
                   </div>
                 </div>
 
@@ -360,6 +369,15 @@ export function SettingsView() {
                         value={settings[row.key] || (row.key === "pageBgLight" ? "#ffffff" : "#0f0f10")}
                         onChange={(e) => run(() => setSetting(row.key, e.target.value))}
                       />
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="rounded-full"
+                        disabled={!settings[row.key]}
+                        onClick={() => run(() => setSetting(row.key, ""))}
+                      >
+                        <RotateCcw /> Reset
+                      </Button>
                     </div>
                   </div>
                 ))}

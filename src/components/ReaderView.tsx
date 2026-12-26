@@ -592,8 +592,9 @@ export function ReaderView({
   }
 
   // Karaoke highlight follows the GLOBAL theme color (not a separate setting):
-  // dark theme renders it translucent ("tipis"), light solid; without a theme
-  // color the theme-default yellows apply.
+  // rendered TRANSLUCENT in both themes so it never clashes with the text
+  // (dark 30%, light 45% over white paper); without a theme color the
+  // theme-default pastels apply.
   const hexA = (hex: string, a: number) => {
     const h = hex.replace("#", "")
     const n = parseInt(h.length === 3 ? [...h].map((c) => c + c).join("") : h, 16)
@@ -603,7 +604,7 @@ export function ReaderView({
   const hlVar = themeColor
     ? resolvedTheme === "dark"
       ? hexA(themeColor, 0.3)
-      : themeColor
+      : hexA(themeColor, 0.45)
     : resolvedTheme === "dark"
       ? "rgba(253, 224, 71, 0.25)"
       : "#fef08a"
