@@ -102,10 +102,36 @@ export function AppSidebar({
     fn().catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)))
   }
 
-  const openPage = (bookId: number, chapterId: number, pageId: number) =>
+  // Chapters whose page lists stay visible in the sidebar, persisted. The list used
+  // to render only while reading, which made it vanish on every view change.
+  const [openChapters, setOpenChapters] = useState<Set<number>>(() => {
+    try {
+      return new Set(JSON.parse(localStorage.getItem("hst.sidebar.chapters") ?? "[]") as number[])
+    } catch {
+      return new Set<number>()
+    }
+  })
+  const openChapterList = (id: number) => {
+    setOpenChapters((prevSet) => {
+      if (prevSet.has(id)) return prevSet
+      const nextSet = new Set(prevSet)
+      nextSet.add(id)
+      try {
+        localStorage.setItem("hst.sidebar.chapters", JSON.stringify([...nextSet]))
+      } catch {
+        /* persistence is best-effort */
+      }
+      return nextSet
+    })
+  }
+
+  const openPage = (bookId: number, chapterId: number, pageId: number) => {
+    openChapterList(chapterId)
     navigate({ name: "reader", bookId, chapterId, pageId })
+  }
 
   const openChapter = (book: Book, chapter: Chapter) => {
+    openChapterList(chapter.id)
     const page = pages
       .filter((p) => p.chapter_id === chapter.id)
       .sort((a, b) => a.idx - b.idx)[0]
@@ -305,15 +331,15 @@ export function AppSidebar({
                                     {chapterPages.length}
                                   </span>
                                 </div>
-                                {/* Pages of the chapter being read: live from store, updates as pages are added. */}
-                                {view.name === "reader" && view.chapterId === chapter.id && (
+                                {/* Pages of an opened chapter: persists across view changes. */}
+                                {openChapters.has(chapter.id) && (
                                   <div className="ml-3 border-l pl-1">
                                     {chapterPages.map((p) => (
                                       <div
                                         key={p.id}
                                         className={cn(
                                           "flex cursor-pointer items-center gap-2 rounded-md px-2 py-0.5 pl-3 text-xs hover:bg-accent",
-                                          view.pageId === p.id && "bg-accent/60 font-medium",
+                                          view.name === "reader" && view.pageId === p.id && "bg-accent/60 font-medium",
                                         )}
                                         onClick={() => openPage(book.id, chapter.id, p.id)}
                                         onContextMenu={(e) =>
