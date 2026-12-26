@@ -17,6 +17,7 @@ pub const DATA_ROOT_ERR: &str =
 pub struct AppState {
     pub db: Mutex<Option<Connection>>,
     pub data_root: Mutex<Option<PathBuf>>,
+    pub engine_root: Mutex<Option<PathBuf>>,
 }
 
 pub fn data_root(state: &AppState) -> Result<PathBuf, String> {
@@ -26,6 +27,17 @@ pub fn data_root(state: &AppState) -> Result<PathBuf, String> {
         .map_err(|e| e.to_string())?
         .clone()
         .ok_or_else(|| DATA_ROOT_ERR.to_string())
+}
+
+pub const ENGINE_ROOT_ERR: &str = "Engine folder is not configured. Complete the setup wizard first.";
+
+pub fn engine_root(state: &AppState) -> Result<PathBuf, String> {
+    state
+        .engine_root
+        .lock()
+        .map_err(|e| e.to_string())?
+        .clone()
+        .ok_or_else(|| ENGINE_ROOT_ERR.to_string())
 }
 
 pub fn with_db<T>(
@@ -60,12 +72,119 @@ pub fn write_pointer(config_dir: &Path, root: &Path) -> Result<(), String> {
         .map_err(|e| format!("cannot write data_root pointer: {e}"))
 }
 
-/// Shared setup used by init_data_root (and tests): folders, DB, pointer.
+// ---------------------------------------------------------------------------
+// Hale config: ENGINE root + a registry of user LIBRARY folders, both
+// user-defined. Lives in AppData so it survives app reinstalls; library data
+// survives everything because no code path ever deletes inside a library.
+// ---------------------------------------------------------------------------
+
+#[derive(serde::Serialize, serde::Deserialize, Clone)]
+pub struct LibraryEntry {
+    pub id: String,
+    pub name: String,
+    pub path: String,
+    #[serde(default)]
+    pub last_opened_at: u64,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Clone, Default)]
+pub struct HaleConfig {
+    #[serde(default = "default_config_version")]
+    pub config_version: u32,
+    #[serde(default)]
+    pub engine_root: Option<String>,
+    #[serde(default)]
+    pub libraries: Vec<LibraryEntry>,
+    #[serde(default)]
+    pub active_library_id: Option<String>,
+}
+
+fn default_config_version() -> u32 {
+    1
+}
+
+pub fn hale_config_file(config_dir: &Path) -> PathBuf {
+    config_dir.join("hale.json")
+}
+
+fn now_millis() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+/// Load the config; migrate a legacy `data_root.json` pointer into the new
+/// format on first boot (engine root = old data root, one library entry).
+pub fn load_hale_config(config_dir: &Path) -> HaleConfig {
+    if let Ok(text) = std::fs::read_to_string(hale_config_file(config_dir)) {
+        if let Ok(cfg) = serde_json::from_str::<HaleConfig>(&text) {
+            return cfg;
+        }
+    }
+    if let Some(legacy) = read_pointer(config_dir) {
+        let path = legacy.to_string_lossy().into_owned();
+        let name = std::path::Path::new(&path)
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("Library")
+            .to_string();
+        let cfg = HaleConfig {
+            config_version: 1,
+            engine_root: Some(path.clone()),
+            libraries: vec![LibraryEntry {
+                id: format!("lib_{}", now_millis()),
+                name,
+                path,
+                last_opened_at: now_millis(),
+            }],
+            active_library_id: None,
+        };
+        let mut cfg = cfg;
+        cfg.active_library_id = cfg.libraries.first().map(|l| l.id.clone());
+        let _ = save_hale_config(config_dir, &cfg);
+        return cfg;
+    }
+    HaleConfig::default()
+}
+
+pub fn save_hale_config(config_dir: &Path, cfg: &HaleConfig) -> Result<(), String> {
+    std::fs::create_dir_all(config_dir).map_err(|e| format!("cannot create config dir: {e}"))?;
+    let json = serde_json::to_string_pretty(cfg).map_err(|e| e.to_string())?;
+    std::fs::write(hale_config_file(config_dir), json)
+        .map_err(|e| format!("cannot write hale.json: {e}"))
+}
+
+fn upsert_library(cfg: &mut HaleConfig, path: &str) -> String {
+    if let Some(existing) = cfg
+        .libraries
+        .iter_mut()
+        .find(|l| l.path.eq_ignore_ascii_case(path))
+    {
+        existing.last_opened_at = now_millis();
+        return existing.id.clone();
+    }
+    let name = std::path::Path::new(path)
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("Library")
+        .to_string();
+    let id = format!("lib_{}_{}", now_millis(), cfg.libraries.len());
+    cfg.libraries.push(LibraryEntry {
+        id: id.clone(),
+        name,
+        path: path.to_string(),
+        last_opened_at: now_millis(),
+    });
+    id
+}
+
+/// Shared setup used by complete_setup (and tests): folders, DB, pointer.
 pub fn init_core(root: &Path, config_dir: &Path) -> Result<Connection, String> {
     if !root.is_absolute() {
         return Err(format!("data folder must be an absolute path: {}", root.display()));
     }
-    for sub in ["audio", "covers", "engine"] {
+    for sub in ["audio", "covers"] {
         std::fs::create_dir_all(root.join(sub))
             .map_err(|e| format!("cannot create {} in data folder: {e}", sub))?;
     }
@@ -76,13 +195,24 @@ pub fn init_core(root: &Path, config_dir: &Path) -> Result<Connection, String> {
 }
 
 #[tauri::command]
-pub fn init_data_root(
+pub fn complete_setup(
     app: AppHandle,
     state: State<AppState>,
-    path: String,
-) -> Result<String, String> {
-    let root = PathBuf::from(path.trim());
-    if path.trim().is_empty() {
+    engine_root: String,
+    data_root: String,
+) -> Result<(), String> {
+    let engine = PathBuf::from(engine_root.trim());
+    if engine_root.trim().is_empty() {
+        return Err("Engine folder path is empty.".into());
+    }
+    if !engine.is_absolute() {
+        return Err(format!("engine folder must be an absolute path: {}", engine.display()));
+    }
+    std::fs::create_dir_all(engine.join("engine").join("tts"))
+        .map_err(|e| format!("cannot create engine folder: {e}"))?;
+
+    let root = PathBuf::from(data_root.trim());
+    if data_root.trim().is_empty() {
         return Err("Data folder path is empty.".into());
     }
     let config_dir = app
@@ -90,12 +220,175 @@ pub fn init_data_root(
         .app_config_dir()
         .map_err(|e| format!("cannot resolve app config dir: {e}"))?;
     let conn = init_core(&root, &config_dir)?;
+
+    let mut cfg = load_hale_config(&config_dir);
+    cfg.engine_root = Some(engine.to_string_lossy().into_owned());
+    let lib_id = upsert_library(&mut cfg, &root.to_string_lossy().as_ref());
+    cfg.active_library_id = Some(lib_id);
+    save_hale_config(&config_dir, &cfg)?;
+
+    // Engine state DB lives beside the engine so install state survives
+    // library switches and app reinstalls.
+    let engine_dir = engine.join("engine");
+    std::fs::create_dir_all(&engine_dir).map_err(|e| format!("mkdir engine: {e}"))?;
+    let econn = Connection::open(engine_dir.join("state.db")).map_err(|e| e.to_string())?;
+    econn.execute_batch(include_str!("../migrations/004_model_cards.sql"))
+        .map_err(|e| format!("engine state db: {e}"))?;
+    crate::models_manager::sync_catalog(&econn);
+
     app.asset_protocol_scope()
         .allow_directory(&root, true)
         .map_err(|e| format!("cannot grant asset access to data folder: {e}"))?;
     *state.db.lock().map_err(|e| e.to_string())? = Some(conn);
+    *state.data_root.lock().map_err(|e| e.to_string())? = Some(root);
+    *state.engine_root.lock().map_err(|e| e.to_string())? = Some(engine);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn get_app_config(
+    app: AppHandle,
+    state: State<AppState>,
+) -> Result<serde_json::Value, String> {
+    let config_dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|e| format!("cannot resolve app config dir: {e}"))?;
+    let cfg = load_hale_config(&config_dir);
+    Ok(json!({
+        "engineRoot": cfg.engine_root,
+        "libraries": cfg.libraries,
+        "activeLibraryId": cfg.active_library_id,
+        "dataRoot": state.data_root.lock().map_err(|e| e.to_string())?.clone()
+            .map(|p| p.to_string_lossy().into_owned()),
+    }))
+}
+
+#[tauri::command]
+pub fn set_engine_root(
+    app: AppHandle,
+    state: State<AppState>,
+    path: String,
+) -> Result<(), String> {
+    let engine = PathBuf::from(path.trim());
+    if path.trim().is_empty() || !engine.is_absolute() {
+        return Err(format!("engine folder must be an absolute path: {}", engine.display()));
+    }
+    std::fs::create_dir_all(engine.join("engine").join("tts"))
+        .map_err(|e| format!("cannot create engine folder: {e}"))?;
+    // The resident server pins the old engine path - stop it before repointing.
+    crate::tts::stop_server();
+    let config_dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|e| format!("cannot resolve app config dir: {e}"))?;
+    let mut cfg = load_hale_config(&config_dir);
+    cfg.engine_root = Some(engine.to_string_lossy().into_owned());
+    save_hale_config(&config_dir, &cfg)?;
+    *state.engine_root.lock().map_err(|e| e.to_string())? = Some(engine);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn add_library(app: AppHandle, path: String) -> Result<String, String> {
+    let root = PathBuf::from(path.trim());
+    if path.trim().is_empty() || !root.is_absolute() {
+        return Err(format!("data folder must be an absolute path: {}", root.display()));
+    }
+    // Opening (and migrating) the DB validates the folder without switching.
+    db::open_db(&root.join("hale-story.db")).map_err(|e| format!("cannot open library: {e}"))?;
+    let config_dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|e| format!("cannot resolve app config dir: {e}"))?;
+    let mut cfg = load_hale_config(&config_dir);
+    let id = upsert_library(&mut cfg, &root.to_string_lossy().as_ref());
+    save_hale_config(&config_dir, &cfg)?;
+    Ok(id)
+}
+
+#[tauri::command]
+pub fn switch_library(app: AppHandle, state: State<AppState>, id: String) -> Result<(), String> {
+    let config_dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|e| format!("cannot resolve app config dir: {e}"))?;
+    let mut cfg = load_hale_config(&config_dir);
+    let Some(entry) = cfg.libraries.iter().find(|l| l.id == id) else {
+        return Err(format!("unknown library id: {id}"));
+    };
+    let root = PathBuf::from(&entry.path);
+    // The engine server and MCP both pin the old roots - stop both; MCP is
+    // restarted below when the NEW library has it enabled.
+    crate::tts::stop_server();
+    crate::mcp::stop();
+
+    let conn = db::open_db(&root.join("hale-story.db"))
+        .map_err(|e| format!("cannot open database at {}: {e}", root.display()))?;
+    app.asset_protocol_scope()
+        .allow_directory(&root, true)
+        .map_err(|e| format!("cannot grant asset access: {e}"))?;
+    *state.db.lock().map_err(|e| e.to_string())? = Some(conn);
     *state.data_root.lock().map_err(|e| e.to_string())? = Some(root.clone());
-    Ok(root.to_string_lossy().into_owned())
+
+    cfg.active_library_id = Some(id.clone());
+    if let Some(entry) = cfg.libraries.iter_mut().find(|l| l.id == id) {
+        entry.last_opened_at = now_millis();
+    }
+    save_hale_config(&config_dir, &cfg)?;
+
+    // Auto-restart MCP when the newly active library has it enabled.
+    let enabled: String = {
+        let guard = state.db.lock().map_err(|e| e.to_string())?;
+        match guard.as_ref() {
+            Some(c) => c
+                .query_row(
+                    "SELECT value FROM settings WHERE key = 'mcp_enabled'",
+                    [],
+                    |r| r.get(0),
+                )
+                .unwrap_or_default(),
+            None => String::new(),
+        }
+    };
+    if enabled == "1" {
+        let port: String = {
+            let guard = state.db.lock().map_err(|e| e.to_string())?;
+            match guard.as_ref() {
+                Some(c) => c
+                    .query_row(
+                        "SELECT value FROM settings WHERE key = 'mcp_port'",
+                        [],
+                        |r| r.get(0),
+                    )
+                    .unwrap_or_else(|_| "8765".into()),
+                None => "8765".into(),
+            }
+        };
+        if let Ok(port) = port.parse::<u16>() {
+            if let Err(e) = crate::mcp::start(port, &root.to_string_lossy(), app.clone()) {
+                eprintln!("mcp restart after switch skipped: {e}");
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Detach a library from the list. Files are NEVER touched - this only removes
+/// the pointer entry; re-add the folder any time to load it again.
+#[tauri::command]
+pub fn remove_library(app: AppHandle, id: String) -> Result<(), String> {
+    let config_dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|e| format!("cannot resolve app config dir: {e}"))?;
+    let mut cfg = load_hale_config(&config_dir);
+    if cfg.active_library_id.as_deref() == Some(id.as_str()) {
+        return Err("Cannot remove the active library. Switch to another one first.".into());
+    }
+    cfg.libraries.retain(|l| l.id != id);
+    save_hale_config(&config_dir, &cfg)?;
+    Ok(())
 }
 
 #[tauri::command]
@@ -443,9 +736,9 @@ pub fn set_chapter_cover(
 
 #[tauri::command]
 pub fn tts_status(state: State<AppState>) -> Result<serde_json::Value, String> {
-    let root = data_root(&state)?;
+    let engine = engine_root(&state)?;
     Ok(json!({
-        "ready": crate::tts::engine_ready(&root),
+        "ready": crate::tts::engine_ready(&engine),
         "provisioning": !crate::tts::provisioning_done(),
         "server_up": crate::tts::server_up(),
         "url": format!("http://127.0.0.1:{}/tts", crate::tts::TTS_PORT),
@@ -454,8 +747,8 @@ pub fn tts_status(state: State<AppState>) -> Result<serde_json::Value, String> {
 
 #[tauri::command]
 pub fn tts_provision(app: AppHandle, state: State<AppState>) -> Result<(), String> {
-    let root = data_root(&state)?;
-    crate::tts::provision(app, root);
+    let engine = engine_root(&state)?;
+    crate::tts::provision(app, engine);
     Ok(())
 }
 
@@ -468,9 +761,9 @@ pub async fn tts_generate(
     voice: String,
     speed: f64,
 ) -> Result<serde_json::Value, String> {
-    let root = data_root(&state)?;
+    let engine = engine_root(&state)?;
     let result = tauri::async_runtime::spawn_blocking(move || {
-        crate::tts::generate_blocking(&root, &text, &voice, speed)
+        crate::tts::generate_blocking(&engine, &text, &voice, speed)
     })
     .await
     .map_err(|e| format!("tts join: {e}"))??;
@@ -581,13 +874,45 @@ mod tests {
         let root = temp_dir("init_root");
         let cfg = temp_dir("init_cfg");
         init_core(&root, &cfg).unwrap();
-        for sub in ["audio", "covers", "engine"] {
+        for sub in ["audio", "covers"] {
             assert!(root.join(sub).is_dir(), "missing {sub}");
         }
         assert!(root.join("hale-story.db").is_file());
         assert_eq!(read_pointer(&cfg).unwrap(), root);
         // init_core is idempotent (second run keeps working, CREATE TABLE IF NOT EXISTS).
         init_core(&root, &cfg).unwrap();
+    }
+
+    #[test]
+    fn hale_config_migrates_legacy_pointer() {
+        let cfg_dir = temp_dir("hale_cfg");
+        let root = temp_dir("hale_root");
+        write_pointer(&cfg_dir, &root).unwrap();
+        let cfg = load_hale_config(&cfg_dir);
+        assert_eq!(cfg.engine_root.as_deref(), Some(root.to_string_lossy().as_ref()));
+        assert_eq!(cfg.libraries.len(), 1);
+        assert_eq!(
+            cfg.active_library_id.as_deref(),
+            cfg.libraries.first().map(|l| l.id.as_str())
+        );
+        // Persisted so the next boot reads the migrated config directly.
+        assert!(crate::commands::hale_config_file(&cfg_dir).is_file());
+    }
+
+    #[test]
+    fn library_registry_upsert_and_switch() {
+        let cfg_dir = temp_dir("hale_cfg2");
+        let mut cfg = load_hale_config(&cfg_dir);
+        let a = upsert_library(&mut cfg, "Z:\\Libs\\A");
+        let b = upsert_library(&mut cfg, "Z:\\Libs\\B");
+        let a2 = upsert_library(&mut cfg, "Z:\\Libs\\A"); // dedupe by path
+        assert_eq!(a, a2);
+        assert_ne!(a, b);
+        assert_eq!(cfg.libraries.len(), 2);
+        cfg.active_library_id = Some(b.clone());
+        assert!(save_hale_config(&cfg_dir, &cfg).is_ok());
+        let reloaded = load_hale_config(&cfg_dir);
+        assert_eq!(reloaded.active_library_id.as_deref(), Some(b.as_str()));
     }
 
     #[test]
@@ -608,6 +933,7 @@ mod tests {
         let state = AppState {
             db: Mutex::new(Some(conn)),
             data_root: Mutex::new(Some(root.clone())),
+            engine_root: Mutex::new(None),
         };
         let out = save_page_audio_impl(&state, book, page, b64.clone()).unwrap();
         assert!(out.starts_with(root.join("audio").join(book.to_string()).to_str().unwrap()));
@@ -639,6 +965,7 @@ mod tests {
         let state = AppState {
             db: Mutex::new(Some(conn)),
             data_root: Mutex::new(Some(root.clone())),
+            engine_root: Mutex::new(None),
         };
         let out = save_page_audio_impl(&state, book, page, b64).unwrap();
         assert!(PathBuf::from(&out).is_file());

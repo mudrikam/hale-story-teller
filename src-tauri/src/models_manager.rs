@@ -9,7 +9,7 @@ use serde::Serialize;
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, State};
 
-use crate::commands::{data_root, AppState};
+use crate::commands::{engine_root, AppState};
 use crate::tts;
 
 const CATALOG_JSON: &str = include_str!("../catalog/model-catalog.json");
@@ -367,9 +367,16 @@ fn run_spec(
     Ok(())
 }
 
-/// Open (and create) the library DB directly from a data root (install thread has no AppState).
-fn with_conn_db<T>(root: &Path, f: impl FnOnce(&Connection) -> Result<T, String>) -> Result<T, String> {
-    let conn = crate::db::open_db(&root.join("hale-story.db")).map_err(|e| e.to_string())?;
+/// Open (and create) the ENGINE state DB: catalog + install state live beside
+/// the engine, so they survive library switches and app reinstalls. The per-
+/// library DB no longer owns engine state at all.
+fn with_conn_engine<T>(engine_root: &Path, f: impl FnOnce(&Connection) -> Result<T, String>) -> Result<T, String> {
+    let dir = engine_root.join("engine");
+    std::fs::create_dir_all(&dir).map_err(|e| format!("mkdir engine: {e}"))?;
+    let conn = Connection::open(dir.join("state.db")).map_err(|e| e.to_string())?;
+    conn.execute_batch(include_str!("../migrations/004_model_cards.sql"))
+        .map_err(|e| format!("engine state db init: {e}"))?;
+    sync_catalog(&conn);
     f(&conn)
 }
 
@@ -383,7 +390,7 @@ pub fn install(app: AppHandle, root: PathBuf, slug: String) {
     std::thread::spawn(move || {
         let r = install_sync(&app2, &root, &slug);
         if let Err(e) = r {
-            let _ = with_conn_db(&root, |conn| {
+            let _ = with_conn_engine(&root, |conn| {
                 set_state(conn, &slug, "error", "", &e);
                 Ok(())
             });
@@ -394,7 +401,7 @@ pub fn install(app: AppHandle, root: PathBuf, slug: String) {
 }
 
 fn install_sync(app: &AppHandle, root: &Path, slug: &str) -> Result<(), String> {
-    with_conn_db(root, |conn| {
+    with_conn_engine(root, |conn| {
         let card = load_card(conn, slug)?;
         set_state(conn, slug, "installing", "", "");
         emit(app, slug, "starting", &format!("installing {}", card.title), 1);
@@ -421,7 +428,7 @@ fn install_sync(app: &AppHandle, root: &Path, slug: &str) -> Result<(), String> 
 pub fn uninstall(app: AppHandle, root: PathBuf, slug: String) {
     let app2 = app.clone();
     std::thread::spawn(move || {
-        let r = with_conn_db(&root, |conn| {
+        let r = with_conn_engine(&root, |conn| {
             let card = load_card(conn, &slug)?;
             if card.kind == "runtime" {
                 let dependents: i64 = conn
@@ -445,7 +452,7 @@ pub fn uninstall(app: AppHandle, root: PathBuf, slug: String) {
         if let Err(e) = r {
             emit(&app2, &slug, "error", &e, 100);
         } else {
-            let _ = with_conn_db(&root, |conn| {
+            let _ = with_conn_engine(&root, |conn| {
                 let _ = conn.execute(
                     "UPDATE model_state SET size_bytes = 0 WHERE slug = ?1",
                     rusqlite::params![slug],
@@ -465,7 +472,7 @@ pub fn reinstall(app: AppHandle, root: PathBuf, slug: String) {
     }
     let app2 = app.clone();
     std::thread::spawn(move || {
-        let r = with_conn_db(&root, |conn| {
+        let r = with_conn_engine(&root, |conn| {
             let card = load_card(conn, &slug)?;
             crate::tts::stop_server();
             emit(&app2, &slug, "reinstall", "removing old files", 5);
@@ -480,7 +487,7 @@ pub fn reinstall(app: AppHandle, root: PathBuf, slug: String) {
             Ok(())
         });
         if let Err(e) = r {
-            let _ = with_conn_db(&root, |conn| {
+            let _ = with_conn_engine(&root, |conn| {
                 set_state(conn, &slug, "error", "", &e);
                 Ok(())
             });
@@ -494,32 +501,28 @@ pub fn reinstall(app: AppHandle, root: PathBuf, slug: String) {
 
 #[tauri::command]
 pub fn model_cards_list(state: State<AppState>) -> Result<Vec<CardRow>, String> {
-    let root = data_root(&state)?;
-    let guard = state.db.lock().map_err(|e| e.to_string())?;
-    let conn = guard
-        .as_ref()
-        .ok_or_else(|| crate::commands::DATA_ROOT_ERR.to_string())?;
-    list_cards(conn, &root)
+    let root = engine_root(&state)?;
+    with_conn_engine(&root, |conn| list_cards(conn, &root))
 }
 
 #[tauri::command]
 pub fn model_install(app: AppHandle, state: State<AppState>, slug: String) -> Result<(), String> {
-    let root = data_root(&state)?;
-    install(app, root, slug);
+    let engine = engine_root(&state)?;
+    install(app, engine, slug);
     Ok(())
 }
 
 #[tauri::command]
 pub fn model_delete(app: AppHandle, state: State<AppState>, slug: String) -> Result<(), String> {
-    let root = data_root(&state)?;
-    uninstall(app, root, slug);
+    let engine = engine_root(&state)?;
+    uninstall(app, engine, slug);
     Ok(())
 }
 
 #[tauri::command]
 pub fn model_reinstall(app: AppHandle, state: State<AppState>, slug: String) -> Result<(), String> {
-    let root = data_root(&state)?;
-    reinstall(app, root, slug);
+    let engine = engine_root(&state)?;
+    reinstall(app, engine, slug);
     Ok(())
 }
 

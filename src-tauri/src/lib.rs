@@ -25,13 +25,38 @@ pub fn run() {
             app.manage(AppState {
                 db: Mutex::new(None),
                 data_root: Mutex::new(None),
+                engine_root: Mutex::new(None),
             });
-            // Restore a previously configured data root; otherwise the wizard runs.
-            if let Ok(config_dir) = app.path().app_config_dir() {
-                if let Some(root) = commands::read_pointer(&config_dir) {
-                    if let Err(e) = restore_data_root(app, &root) {
-                        eprintln!("data root restore skipped: {e}");
-                    }
+            // Restore the user-defined ENGINE root + active LIBRARY from the
+            // hale config (migrating a legacy data_root.json pointer once).
+            let config_dir = match app.path().app_config_dir() {
+                Ok(d) => d,
+                Err(_) => return Ok(()),
+            };
+            let cfg = commands::load_hale_config(&config_dir);
+            if let Some(engine) = cfg.engine_root.as_ref().and_then(|p| {
+                let p = std::path::PathBuf::from(p);
+                p.is_absolute().then_some(p)
+            }) {
+                if let Ok(mut guard) = app.state::<AppState>().engine_root.lock() {
+                    *guard = Some(engine);
+                }
+            }
+            if let Some(active) = cfg
+                .active_library_id
+                .as_ref()
+                .and_then(|id| cfg.libraries.iter().find(|l| &l.id == id))
+                .map(|l| l.path.clone())
+            {
+                let root = std::path::PathBuf::from(&active);
+                if let Err(e) = restore_data_root(app, &root) {
+                    eprintln!("data root restore skipped: {e}");
+                }
+            } else if let Some(legacy) = commands::read_pointer(&config_dir) {
+                // Fresh hale.json without an active library but with a legacy
+                // pointer: load it so the app still boots into the old folder.
+                if let Err(e) = restore_data_root(app, &legacy) {
+                    eprintln!("legacy data root restore skipped: {e}");
                 }
             }
             // Auto-start the embedded MCP server when the user enabled it.
@@ -72,7 +97,12 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            commands::init_data_root,
+            commands::complete_setup,
+            commands::get_app_config,
+            commands::set_engine_root,
+            commands::add_library,
+            commands::switch_library,
+            commands::remove_library,
             commands::get_data_root,
             commands::create_book,
             commands::list_books,
