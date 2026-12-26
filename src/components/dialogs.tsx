@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
-import type { Character } from "@/lib/api"
+import { api, type Character } from "@/lib/api"
 import {
   Dialog,
   DialogContent,
@@ -231,15 +231,28 @@ export function CharacterDialog({
   onClose: () => void
 }) {
   const [draft, setDraft] = useState<Character | null>(character)
+  const [prompt, setPrompt] = useState("")
 
   useEffect(() => {
-    if (open) setDraft(character ? { ...character } : null)
+    if (open) {
+      setDraft(character ? { ...character } : null)
+      setPrompt("")
+      if (character) {
+        api
+          .getPrompts("character", character.id)
+          .then((p) => setPrompt(p?.look ?? ""))
+          .catch(() => {})
+      }
+    }
   }, [open, character])
 
   if (!draft) return null
   const set = (k: keyof Character, v: string) => setDraft((d) => (d ? { ...d, [k]: v } : d))
   const save = () => {
     if (!draft.name.trim()) return
+    if (character) {
+      api.setPrompt("character", character.id, "look", prompt).catch(() => {})
+    }
     onSave({ ...draft, name: draft.name.trim() })
   }
 
@@ -285,6 +298,19 @@ export function CharacterDialog({
                 onKeyDown={(e) => e.key === "Enter" && save()}
               />
             ),
+          )}
+          {character && (
+            <div>
+              <label className="mb-1 block text-xs font-medium text-muted-foreground">
+                Illustration prompt
+              </label>
+              <Textarea
+                placeholder="9-year-old girl, black bob with uneven bangs, yellow raincoat, red sneakers"
+                value={prompt}
+                onChange={(e) => setPrompt(e.target.value)}
+                className="min-h-16 resize-none"
+              />
+            </div>
           )}
         </div>
         <DialogFooter>

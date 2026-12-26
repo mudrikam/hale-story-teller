@@ -111,6 +111,8 @@ export function AppSidebar({
   const [exportedPath, setExportedPath] = useState<string | null>(null)
   const { exporting, runExport } = useExportFlows(setError, setExportedPath)
   const [chapterPromptId, setChapterPromptId] = useState<number | null>(null)
+  const [bookPromptId, setBookPromptId] = useState<number | null>(null)
+  const [pagePromptId, setPagePromptId] = useState<number | null>(null)
   const run = (fn: () => Promise<unknown>) => {
     fn().catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)))
   }
@@ -272,6 +274,10 @@ export function AppSidebar({
                               },
                               { label: "New chapter", onSelect: () => newChapter(book) },
                               {
+                                label: "Edit prompt",
+                                onSelect: () => setBookPromptId(book.id),
+                              },
+                              {
                                 label: "Export as ZIP...",
                                 onSelect: () => runExport(book.title, () => exportBookZipFlow(book.id, book.title)),
                               },
@@ -373,6 +379,10 @@ export function AppSidebar({
                                             {
                                               label: "Rename page",
                                               onSelect: () => setPendingRename(p.id),
+                                            },
+                                            {
+                                              label: "Edit prompt",
+                                              onSelect: () => setPagePromptId(p.id),
                                             },
                                             {
                                               label: "Export as ZIP...",
@@ -526,6 +536,33 @@ export function AppSidebar({
         description="Setting and atmosphere. It is inherited by every page scene in this chapter."
         fields={[
           { key: "setting", label: "Setting", placeholder: "a coastal town at dusk, salt wind, quiet streets" },
+        ]}
+      />
+      <PromptDialog
+        open={bookPromptId !== null}
+        onOpenChange={(o) => !o && setBookPromptId(null)}
+        entityKind="book"
+        entityId={bookPromptId ?? 0}
+        title="Book prompts"
+        description="Descriptive prompt fields. They compose into the final image prompt with chapter and page context."
+        fields={[
+          { key: "artstyle", label: "Art style", placeholder: "soft watercolor children's book illustration, pastel palette, gentle outlines" },
+          { key: "cover", label: "Cover illustration", placeholder: "Rinka on the doorstep, holding her bag, morning light" },
+          { key: "negative", label: "Avoid (negative)", placeholder: "photorealistic, gore, text, watermark" },
+        ]}
+      />
+      <PromptDialog
+        open={pagePromptId !== null}
+        onOpenChange={(o) => !o && setPagePromptId(null)}
+        entityKind="page"
+        entityId={pagePromptId ?? 0}
+        title="Page prompt"
+        description="Scene description for illustration. The book art style and chapter setting are added automatically when composing."
+        fields={[
+          { key: "scene", label: "Scene", placeholder: "Rinka kneels in tall grass, a yellow dog asleep nearby" },
+          { key: "mood", label: "Mood", placeholder: "calm, wistful, golden hour" },
+          { key: "characters", label: "Characters in scene", placeholder: "Rinka, The Dog" },
+          { key: "camera", label: "Camera / framing", placeholder: "wide shot, low angle" },
         ]}
       />
       {menuNode}

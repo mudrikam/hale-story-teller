@@ -61,6 +61,7 @@ export function BookView({
   const { exporting, runExport } = useExportFlows(setError, setExportedPath)
   const [promptOpen, setPromptOpen] = useState(false)
   const [chapterPromptOpen, setChapterPromptOpen] = useState<number | null>(null)
+  const [pagePromptId, setPagePromptId] = useState<number | null>(null)
   const run = (fn: () => Promise<unknown>) => {
     fn().catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)))
   }
@@ -338,19 +339,34 @@ export function BookView({
                         </div>
                       </div>
                     </div>
-                    <Hint label="New page">
-                      <Button
-                        variant="ghost"
-                        size="icon-xs"
-                        className="size-6 shrink-0 rounded-full"
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          run(() => addPage(chapter.id, `Page ${chapterPages.length + 1}`))
-                        }}
-                      >
-                        <Plus className="size-3.5" />
-                      </Button>
-                    </Hint>
+                    <div className="flex shrink-0 items-center gap-1">
+                      <Hint label="Chapter prompt">
+                        <Button
+                          variant="ghost"
+                          size="icon-xs"
+                          className="size-6 rounded-full"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            setChapterPromptOpen(chapter.id)
+                          }}
+                        >
+                          <Tag className="size-3.5" />
+                        </Button>
+                      </Hint>
+                      <Hint label="New page">
+                        <Button
+                          variant="ghost"
+                          size="icon-xs"
+                          className="size-6 rounded-full"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            run(() => addPage(chapter.id, `Page ${chapterPages.length + 1}`))
+                          }}
+                        >
+                          <Plus className="size-3.5" />
+                        </Button>
+                      </Hint>
+                    </div>
                   </div>
                   <div className="mt-3 flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -392,6 +408,10 @@ export function BookView({
                               {
                                 label: "Rename page",
                                 onSelect: () => setPendingRename(p.id),
+                              },
+                              {
+                                label: "Edit prompt",
+                                onSelect: () => setPagePromptId(p.id),
                               },
                               {
                                 label: "Export as ZIP...",
@@ -602,6 +622,20 @@ export function BookView({
         description="Setting and atmosphere. It is inherited by every page scene in this chapter."
         fields={[
           { key: "setting", label: "Setting", placeholder: "a coastal town at dusk, salt wind, quiet streets" },
+        ]}
+      />
+      <PromptDialog
+        open={pagePromptId !== null}
+        onOpenChange={(o) => !o && setPagePromptId(null)}
+        entityKind="page"
+        entityId={pagePromptId ?? 0}
+        title="Page prompt"
+        description="Scene description for illustration. The book art style and chapter setting are added automatically when composing."
+        fields={[
+          { key: "scene", label: "Scene", placeholder: "Rinka kneels in tall grass, a yellow dog asleep nearby" },
+          { key: "mood", label: "Mood", placeholder: "calm, wistful, golden hour" },
+          { key: "characters", label: "Characters in scene", placeholder: "Rinka, The Dog" },
+          { key: "camera", label: "Camera / framing", placeholder: "wide shot, low angle" },
         ]}
       />
       {menuNode}

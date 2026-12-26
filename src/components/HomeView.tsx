@@ -6,6 +6,7 @@ import { api, type Book } from "@/lib/api"
 import { exportBookZipFlow, useExportFlows } from "@/lib/export"
 import { Hint, StatusDot, useContextMenu } from "@/components/inline"
 import { ConfirmDialog, ErrorDialog, ExportDoneDialog, ExportingToast, NewBookDialog } from "@/components/dialogs"
+import { PromptDialog } from "@/components/PromptDialog"
 import { useLibrary } from "@/lib/store"
 import type { View } from "@/lib/nav"
 import { cn } from "@/lib/utils"
@@ -35,6 +36,7 @@ export function HomeView({ navigate }: { navigate: (v: View) => void }) {
   }
   const [exportedPath, setExportedPath] = useState<string | null>(null)
   const { exporting, runExport } = useExportFlows(setError, setExportedPath)
+  const [bookPromptId, setBookPromptId] = useState<number | null>(null)
 
   // Load reading progress per chapter to power the Continue hero + resume-on-click.
   useEffect(() => {
@@ -240,6 +242,10 @@ export function HomeView({ navigate }: { navigate: (v: View) => void }) {
                 onContextMenu={(e) =>
                   openMenu(e, [
                     { label: "Open book", onSelect: () => openBook(book) },
+                    {
+                      label: "Edit prompt",
+                      onSelect: () => setBookPromptId(book.id),
+                    },
                     { label: "Export as ZIP...", onSelect: () => runExport(book.title, () => exportBookZipFlow(book.id, book.title)) },
                     {
                       label: "Delete book",
@@ -349,6 +355,19 @@ export function HomeView({ navigate }: { navigate: (v: View) => void }) {
       <ErrorDialog error={error} onOpenChange={(o) => !o && setError(null)} />
       <ExportDoneDialog path={exportedPath} onOpenChange={(o) => !o && setExportedPath(null)} />
       <ExportingToast label={exporting} />
+      <PromptDialog
+        open={bookPromptId !== null}
+        onOpenChange={(o) => !o && setBookPromptId(null)}
+        entityKind="book"
+        entityId={bookPromptId ?? 0}
+        title="Book prompts"
+        description="Descriptive prompt fields. They compose into the final image prompt with chapter and page context."
+        fields={[
+          { key: "artstyle", label: "Art style", placeholder: "soft watercolor children's book illustration, pastel palette, gentle outlines" },
+          { key: "cover", label: "Cover illustration", placeholder: "Rinka on the doorstep, holding her bag, morning light" },
+          { key: "negative", label: "Avoid (negative)", placeholder: "photorealistic, gore, text, watermark" },
+        ]}
+      />
       {menuNode}
     </div>
   )
