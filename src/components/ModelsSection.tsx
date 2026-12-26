@@ -85,7 +85,15 @@ export function ModelsSection() {
             <CardContent className="flex items-start gap-4 py-4">
               <span className="grid size-11 shrink-0 place-items-center overflow-hidden rounded-md border border-border/60 bg-muted/40 text-muted-foreground">
                 {c.icon_url && ready ? (
-                  <img src={c.icon_url} alt="" className="size-full object-cover" draggable={false} />
+                  <img
+                    src={c.icon_url}
+                    alt=""
+                    className="size-full object-cover"
+                    draggable={false}
+                    onError={(e) => {
+                      ;(e.currentTarget as HTMLImageElement).style.display = "none"
+                    }}
+                  />
                 ) : (
                   <Icon className="size-5" />
                 )}

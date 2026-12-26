@@ -188,16 +188,30 @@ fn is_ready(conn: &Connection, slug: &str) -> bool {
     .unwrap_or(false)
 }
 
-/// Cards whose files already exist on disk (pre-manager installs) become Ready on first list,
-/// so the UI tells the truth for engines provisioned before this feature shipped.
+/// Fill in state ONLY for cards never installed (no state row): a pre-manager
+/// install is detected by its own artifact. Never overrides error/installing.
 fn sync_state_from_disk(conn: &Connection, root: &Path) {
-    if !tts::engine_ready(root) {
-        return;
-    }
-    for slug in ["python-torch-cuda", "kokoro-82m-tts"] {
-        if !is_ready(conn, slug) {
+    let engine = tts::engine_dir(root);
+    let checks: [(&str, bool); 2] = [
+        ("python-torch-cuda", engine.join("python.exe").is_file()),
+        ("kokoro-82m-tts", engine.join("server.py").is_file()),
+    ];
+    for (slug, present) in checks {
+        if !present {
+            continue;
+        }
+        let exists: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM model_state WHERE slug = ?1",
+                [slug],
+                |r| r.get(0),
+            )
+            .unwrap_or(0);
+        if exists == 0 {
             let version: String = conn
-                .query_row("SELECT version FROM model_cards WHERE slug = ?1", [slug], |r| r.get(0))
+                .query_row("SELECT version FROM model_cards WHERE slug = ?1", [slug], |r| {
+                    r.get(0)
+                })
                 .unwrap_or_default();
             set_state(conn, slug, "ready", &version, "");
         }
@@ -350,8 +364,8 @@ fn with_conn_db<T>(root: &Path, f: impl FnOnce(&Connection) -> Result<T, String>
 
 /// Install a card (background thread): runtime dependency first, then the card.
 pub fn install(app: AppHandle, root: PathBuf, slug: String) {
+    // A second click must NOT clobber the live progress with a stale "busy 0%" event.
     if INSTALLING.swap(true, std::sync::atomic::Ordering::SeqCst) {
-        emit(&app, &slug, "busy", "another install is already running", 0);
         return;
     }
     let app2 = app.clone();
