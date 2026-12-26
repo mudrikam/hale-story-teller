@@ -101,25 +101,6 @@ const CARD_COLS: &str = "c.slug, c.title, c.subtitle, c.kind, c.version, c.size_
     c.license, c.vram_note, c.source_url, c.icon_url, c.runtime_slug, c.disk_paths, c.install_spec, \
     c.uninstall_spec, s.status, s.installed_version, s.size_bytes, s.error";
 
-fn dir_size(p: &Path) -> u64 {
-    let mut total = 0u64;
-    if let Ok(entries) = std::fs::read_dir(p) {
-        for e in entries.flatten() {
-            let path = e.path();
-            if path.is_dir() {
-                total += dir_size(&path);
-            } else if let Ok(md) = e.metadata() {
-                total += md.len();
-            }
-        }
-    }
-    total
-}
-
-fn disk_bytes(root: &Path, disk_paths: &[String]) -> u64 {
-    disk_paths.iter().map(|rel| dir_size(&root.join(rel))).sum()
-}
-
 /// List every enabled card joined with its install state. Fast: sizes come from
 /// model_state (persisted), never from a synchronous disk walk.
 pub fn list_cards(conn: &Connection, root: &Path) -> Result<Vec<CardRow>, String> {
@@ -136,41 +117,16 @@ pub fn list_cards(conn: &Connection, root: &Path) -> Result<Vec<CardRow>, String
     rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
 }
 
-/// Update only the size column without touching install state.
-fn store_size(conn: &Connection, slug: &str, bytes: u64) {
+/// Attribute downloaded bytes to the installing card (recorded in the DB - no scanning).
+fn add_disk_bytes(conn: &Connection, slug: &str, bytes: u64) {
+    if bytes == 0 {
+        return;
+    }
     let _ = conn.execute(
-        "INSERT INTO model_state (slug, status, size_bytes) VALUES (?1, 'not_installed', ?2)
-         ON CONFLICT(slug) DO UPDATE SET size_bytes = excluded.size_bytes",
+        "INSERT INTO model_state (slug, status, size_bytes) VALUES (?1, 'installing', ?2)
+         ON CONFLICT(slug) DO UPDATE SET size_bytes = size_bytes + excluded.size_bytes",
         rusqlite::params![slug, bytes as i64],
     );
-}
-
-/// Measure every card's disk footprint off-thread, persist it, then tell the UI.
-pub fn refresh_sizes_async(app: AppHandle, root: PathBuf) {
-    std::thread::spawn(move || {
-        let cards: Vec<(String, Vec<String>)> = with_conn_db(&root, |conn| {
-            let mut stmt = conn
-                .prepare("SELECT slug, disk_paths FROM model_cards WHERE enabled = 1")
-                .map_err(|e| e.to_string())?;
-            let rows = stmt
-                .query_map([], |r| {
-                    Ok((r.get::<_, String>(0)?, serde_json::from_str::<Vec<String>>(&r.get::<_, String>(1)?).unwrap_or_default()))
-                })
-                .map_err(|e| e.to_string())?;
-            rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
-        })
-        .unwrap_or_default();
-        with_conn_db(&root, |conn| {
-            for (slug, paths) in &cards {
-                let bytes = disk_bytes(&root, paths);
-                store_size(conn, slug, bytes);
-                emit(&app, slug, "disk", &format!("{} bytes", bytes), 100);
-            }
-            Ok(())
-        })
-        .ok();
-        emit(&app, "sizes", "sizes", "refreshed", 100);
-    });
 }
 
 fn load_card(conn: &Connection, slug: &str) -> Result<CardRow, String> {
@@ -273,7 +229,8 @@ fn run_step(
             emit(app, slug, stage, "fetching embeddable python", pct(2));
             let zip_path = engine.join("python-embed.zip");
             std::fs::create_dir_all(&engine).map_err(|e| format!("mkdir engine: {e}"))?;
-            tts::download(app, stage, url, &zip_path)?;
+            let n = tts::download(app, stage, url, &zip_path)?;
+            add_disk_bytes(conn, slug, n);
             tts::extract_zip(&zip_path, &engine)?;
             let _ = std::fs::remove_file(&zip_path);
             // Embeddable python ships with site-packages disabled - enable it.
@@ -289,7 +246,8 @@ fn run_step(
             emit(app, slug, stage, "bootstrapping pip", pct(4));
             let get_pip = engine.join("get-pip.py");
             if !get_pip.is_file() {
-                tts::download(app, stage, "https://bootstrap.pypa.io/get-pip.py", &get_pip)?;
+                let n = tts::download(app, stage, "https://bootstrap.pypa.io/get-pip.py", &get_pip)?;
+                add_disk_bytes(conn, slug, n);
             }
             tts::run_py(app, &engine, &[get_pip.to_string_lossy().as_ref(), "--no-warn-script-location"], stage, pct(6))?;
         }
@@ -425,7 +383,6 @@ fn install_sync(app: &AppHandle, root: &Path, slug: &str) -> Result<(), String> 
         run_spec(app, root, conn, slug, &card.install_spec, 55, 95)?;
         set_state(conn, slug, "ready", &card.version, "");
         emit(app, slug, "done", "installed", 100);
-        refresh_sizes_async(app.clone(), root.to_path_buf());
         Ok(())
     })
 }
@@ -458,8 +415,14 @@ pub fn uninstall(app: AppHandle, root: PathBuf, slug: String) {
         if let Err(e) = r {
             emit(&app2, &slug, "error", &e, 100);
         } else {
+            let _ = with_conn_db(&root, |conn| {
+                let _ = conn.execute(
+                    "UPDATE model_state SET size_bytes = 0 WHERE slug = ?1",
+                    rusqlite::params![slug],
+                );
+                Ok(())
+            });
             emit(&app2, &slug, "done", "removed", 100);
-            refresh_sizes_async(app2, root);
         }
     });
 }
@@ -485,16 +448,13 @@ pub fn reinstall(app: AppHandle, root: PathBuf, slug: String) {
 }
 
 #[tauri::command]
-pub fn model_cards_list(app: AppHandle, state: State<AppState>) -> Result<Vec<CardRow>, String> {
+pub fn model_cards_list(state: State<AppState>) -> Result<Vec<CardRow>, String> {
     let root = data_root(&state)?;
     let guard = state.db.lock().map_err(|e| e.to_string())?;
     let conn = guard
         .as_ref()
         .ok_or_else(|| crate::commands::DATA_ROOT_ERR.to_string())?;
-    let cards = list_cards(conn, &root)?;
-    drop(guard);
-    refresh_sizes_async(app, root);
-    Ok(cards)
+    list_cards(conn, &root)
 }
 
 #[tauri::command]

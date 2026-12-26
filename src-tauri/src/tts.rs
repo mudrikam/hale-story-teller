@@ -53,7 +53,8 @@ fn emit(app: &AppHandle, stage: &str, detail: &str, pct: u8) {
 }
 
 /// Stream-download `url` to `dest` with progress events (counted in MiB).
-pub(crate) fn download(app: &AppHandle, stage: &str, url: &str, dest: &Path) -> Result<(), String> {
+/// Returns the number of bytes written (the caller records it - no disk walks).
+pub(crate) fn download(app: &AppHandle, stage: &str, url: &str, dest: &Path) -> Result<u64, String> {
     let resp = ureq::get(url)
         .header("User-Agent", "hale-story-teller")
         .call()
@@ -91,7 +92,7 @@ pub(crate) fn download(app: &AppHandle, stage: &str, url: &str, dest: &Path) -> 
             }
         }
     }
-    Ok(())
+    Ok(got)
 }
 
 /// Unzip `zip_path` into `dest` (flate2-free: shipped inside the `zip` crate).
