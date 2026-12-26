@@ -8,6 +8,7 @@ import { Slider } from "@/components/ui/slider"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { ErrorDialog } from "@/components/dialogs"
+import { ModelsSection } from "@/components/ModelsSection"
 import { useLibrary } from "@/lib/store"
 import { useTheme, type Theme } from "@/lib/theme"
 import { HIGHLIGHT_MODES, READER_FONTS, VOICES } from "@/lib/story"
@@ -20,6 +21,7 @@ const THEMES: { value: Theme; label: string }[] = [
 ]
 
 const TABS = [
+  { id: "models", label: "Models" },
   { id: "narration", label: "Narration" },
   { id: "reading", label: "Reading" },
   { id: "appearance", label: "Appearance" },
@@ -43,7 +45,7 @@ export function SettingsView() {
   } | null>(null)
   const [copied, setCopied] = useState(false)
   const [mcpPort, setMcpPort] = useState("8765")
-  const [tab, setTab] = useState<TabId>("narration")
+  const [tab, setTab] = useState<TabId>("models")
 
   useEffect(() => {
     import("@tauri-apps/api/app")
@@ -86,6 +88,7 @@ export function SettingsView() {
         </div>
 
         <div className="space-y-4">
+          {tab === "models" && <ModelsSection />}
           {tab === "narration" && (
             <Card>
               <CardHeader>

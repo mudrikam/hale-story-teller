@@ -83,6 +83,35 @@ export interface Settings {
   readerHighlight: string;
 }
 
+export interface ModelCard {
+  slug: string;
+  title: string;
+  subtitle: string;
+  kind: string; // runtime | tts | image
+  version: string;
+  size_estimate: string;
+  disk_estimate: string;
+  license: string;
+  vram_note: string;
+  source_url: string;
+  icon_url: string;
+  runtime_slug: string | null;
+  disk_paths: string[];
+  install_spec: unknown;
+  uninstall_spec: unknown;
+  status: string; // not_installed | installing | ready | error
+  installed_version: string;
+  size_bytes: number;
+  error: string;
+}
+
+export interface ModelProgress {
+  slug: string;
+  stage: string;
+  detail: string;
+  pct: number;
+}
+
 function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   return invoke<T>(cmd, args);
 }
@@ -136,6 +165,10 @@ export const api = {
     call<void>("set_prompt", { entityKind, entityId, field, value }),
   getPrompts: (entityKind: string, entityId: number) =>
     call<Record<string, string>>("get_prompts", { entityKind, entityId }),
+  modelCardsList: () => call<ModelCard[]>("model_cards_list"),
+  modelInstall: (slug: string) => call<void>("model_install", { slug }),
+  modelDelete: (slug: string) => call<void>("model_delete", { slug }),
+  modelReinstall: (slug: string) => call<void>("model_reinstall", { slug }),
   mcpStart: (port: number) => call<void>("mcp_start", { port }),
   mcpStop: () => call<void>("mcp_stop"),
   ttsStatus: () =>
