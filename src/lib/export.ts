@@ -1,10 +1,29 @@
 // Export flows: Save-As dialog first, then the Rust zip command writes the archive.
 import { save } from "@tauri-apps/plugin-dialog"
+import { useState } from "react"
 import { api } from "./api"
 
 function safeName(title: string): string {
   const cleaned = title.replace(/[<>:"/\\|?*]/g, " ").trim().replace(/\.+$/, "").trim()
   return cleaned || "Untitled"
+}
+
+/** Export state wiring shared by Home / BookView / AppSidebar. */
+export function useExportFlows(
+  setError: (msg: string | null) => void,
+  setExportedPath: (p: string | null) => void,
+) {
+  const [exporting, setExporting] = useState<string | null>(null)
+  const runExport = (label: string, fn: () => Promise<string | null>) => {
+    setExporting(label)
+    fn()
+      .then((p) => {
+        if (p) setExportedPath(p)
+      })
+      .catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)))
+      .finally(() => setExporting(null))
+  }
+  return { exporting, runExport }
 }
 
 async function pickPath(defaultName: string): Promise<string | null> {

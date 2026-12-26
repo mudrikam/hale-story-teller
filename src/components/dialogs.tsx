@@ -11,8 +11,21 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
-import { Check, FolderOpen } from "lucide-react"
+import { Check, FolderOpen, Loader2 } from "lucide-react"
 import { revealItemInDir } from "@tauri-apps/plugin-opener"
+
+/** Persistent pill while a zip export is running - a silent multi-second job reads as a crash. */
+export function ExportingToast({ label }: { label: string | null }) {
+  if (!label) return null
+  return (
+    <div className="pointer-events-none fixed bottom-20 left-1/2 z-50 -translate-x-1/2">
+      <div className="flex items-center gap-2 rounded-full border bg-popover px-3 py-1.5 text-[13px] shadow-md">
+        <Loader2 className="size-3.5 animate-spin text-muted-foreground" />
+        <span>Exporting {label}...</span>
+      </div>
+    </div>
+  )
+}
 
 /** Positive confirmation after an export: shows the written path + reveal in Explorer. */
 export function ExportDoneDialog({
