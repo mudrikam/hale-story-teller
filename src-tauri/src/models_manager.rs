@@ -74,6 +74,11 @@ pub fn sync_catalog(conn: &Connection) {
 }
 
 fn card_from_row(r: &rusqlite::Row) -> rusqlite::Result<CardRow> {
+    // LEFT JOIN model_state: a fresh library has no state row yet - all these may be NULL.
+    let status: Option<String> = r.get(15)?;
+    let installed_version: Option<String> = r.get(16)?;
+    let size_bytes: Option<i64> = r.get(17)?;
+    let error: Option<String> = r.get(18)?;
     Ok(CardRow {
         slug: r.get(0)?,
         title: r.get(1)?,
@@ -90,10 +95,10 @@ fn card_from_row(r: &rusqlite::Row) -> rusqlite::Result<CardRow> {
         disk_paths: serde_json::from_str(&r.get::<_, String>(12)?).unwrap_or_default(),
         install_spec: serde_json::from_str(&r.get::<_, String>(13)?).unwrap_or_default(),
         uninstall_spec: serde_json::from_str(&r.get::<_, String>(14)?).unwrap_or_default(),
-        status: r.get(15)?,
-        installed_version: r.get(16)?,
-        size_bytes: r.get(17)?,
-        error: r.get(18)?,
+        status: status.unwrap_or_else(|| "not_installed".to_string()),
+        installed_version: installed_version.unwrap_or_default(),
+        size_bytes: size_bytes.unwrap_or(0),
+        error: error.unwrap_or_default(),
     })
 }
 
