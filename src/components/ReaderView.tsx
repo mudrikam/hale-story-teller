@@ -12,7 +12,7 @@ import { PromptDialog } from "@/components/PromptDialog"
 import { usePlayer } from "@/lib/player"
 import { useTheme } from "@/lib/theme"
 import { useLibrary } from "@/lib/store"
-import { activeUnit, READER_FONTS } from "@/lib/story"
+import { activeUnit, highlightCss, PAPER_GRAIN_URI, READER_FONTS } from "@/lib/story"
 import type { SentenceUnit } from "@/lib/store"
 import { synthesizeAndSavePage } from "@/lib/ttsEngine"
 import { api, type Word } from "@/lib/api"
@@ -592,21 +592,9 @@ export function ReaderView({
   }
 
   // Karaoke highlight follows the GLOBAL theme color (not a separate setting):
-  // rendered TRANSLUCENT in both themes so it never clashes with the text
-  // (dark 30%, light 45% over white paper); without a theme color the
-  // theme-default pastels apply.
-  const hexA = (hex: string, a: number) => {
-    const h = hex.replace("#", "")
-    const n = parseInt(h.length === 3 ? [...h].map((c) => c + c).join("") : h, 16)
-    return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${a})`
-  }
-  const themeColor = settings.themeColor
-  const hlAlpha = Math.min(100, Math.max(5, settings.highlightOpacity)) / 100
-  const hlVar = themeColor
-    ? hexA(themeColor, hlAlpha)
-    : resolvedTheme === "dark"
-      ? "rgba(253, 224, 71, 0.25)"
-      : "#fef08a"
+  // rendered translucent per the user's opacity slider; without a theme color
+  // the theme-default pastels apply.
+  const hlVar = highlightCss(settings.themeColor, resolvedTheme === "dark", settings.highlightOpacity)
   const paper = resolvedTheme === "dark" ? settings.pageBgDark : settings.pageBgLight
   // Pattern image + book-grain overlay over the reading paper.
   const paperStyle = {
@@ -798,8 +786,7 @@ export function ReaderView({
               aria-hidden
               className="pointer-events-none absolute inset-0 z-10"
               style={{
-                backgroundImage:
-                  "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E\")",
+                backgroundImage: PAPER_GRAIN_URI,
                 opacity: (settings.pageGrain / 100) * 0.18,
                 mixBlendMode: "multiply",
               }}
@@ -872,8 +859,7 @@ export function ReaderView({
               aria-hidden
               className="pointer-events-none absolute inset-0 z-10"
               style={{
-                backgroundImage:
-                  "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E\")",
+                backgroundImage: PAPER_GRAIN_URI,
                 opacity: (settings.pageGrain / 100) * 0.18,
                 mixBlendMode: "multiply",
               }}

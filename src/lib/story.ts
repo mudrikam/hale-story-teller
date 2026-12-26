@@ -56,6 +56,24 @@ export const THEME_COLOR_PRESETS = ["", "#7c3aed", "#2563eb", "#059669", "#e11d4
 export const PAPER_PRESETS_LIGHT = ["", "#ffffff", "#faf6ef", "#f4f1ea", "#eef2f0", "#f7f7f8"];
 export const PAPER_PRESETS_DARK = ["", "#0f0f10", "#15181d", "#161616", "#101613", "#14121a"];
 
+/** hex -> rgba string with the given alpha (accepts #rgb and #rrggbb). */
+export function hexAlpha(hex: string, a: number): string {
+  const h = hex.replace("#", "");
+  const n = parseInt(h.length === 3 ? [...h].map((c) => c + c).join("") : h, 16);
+  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
+}
+
+/** Karaoke highlight CSS color: the global theme color at the user's opacity,
+ * falling back to the theme-default pastels. Dark reads thinner at equal %. */
+export function highlightCss(themeColor: string, dark: boolean, opacityPct: number): string {
+  const alpha = Math.min(100, Math.max(5, opacityPct)) / 100 / (dark ? 1.4 : 1);
+  return hexAlpha(themeColor || (dark ? "#fde047" : "#fef08a"), alpha);
+}
+
+/** SVG fractal-noise tile used as the paper grain overlay. */
+export const PAPER_GRAIN_URI =
+  "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E\")";
+
 /** Reading typefaces available in Settings (system stacks only - offline-first). */
 export const READER_FONTS: Record<string, { label: string; group: "Serif" | "Sans"; stack: string }> = {
   georgia: { label: "Georgia", group: "Serif", stack: "Georgia, 'Times New Roman', serif" },

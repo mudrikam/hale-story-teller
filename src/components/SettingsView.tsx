@@ -2,6 +2,7 @@ import { useEffect, useState } from "react"
 import { Copy, FolderOpen, Image as ImageIcon, RotateCcw } from "lucide-react"
 import { openPath } from "@tauri-apps/plugin-opener"
 import { open } from "@tauri-apps/plugin-dialog"
+import { convertFileSrc } from "@tauri-apps/api/core"
 import { api } from "@/lib/api"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -12,7 +13,7 @@ import { ErrorDialog } from "@/components/dialogs"
 import { ModelsSection } from "@/components/ModelsSection"
 import { useLibrary } from "@/lib/store"
 import { useTheme, type Theme } from "@/lib/theme"
-import { HIGHLIGHT_MODES, PAPER_PRESETS_DARK, PAPER_PRESETS_LIGHT, READER_FONTS, THEME_COLOR_PRESETS, VOICES, DEFAULT_SETTINGS } from "@/lib/story"
+import { HIGHLIGHT_MODES, PAPER_GRAIN_URI, PAPER_PRESETS_DARK, PAPER_PRESETS_LIGHT, READER_FONTS, THEME_COLOR_PRESETS, VOICES, DEFAULT_SETTINGS, highlightCss } from "@/lib/story"
 import { cn } from "@/lib/utils"
 
 const THEMES: { value: Theme; label: string }[] = [
@@ -33,7 +34,7 @@ type TabId = (typeof TABS)[number]["id"]
 
 export function SettingsView() {
   const { settings, setSetting, dataRoot, refresh } = useLibrary()
-  const { theme, setTheme } = useTheme()
+  const { theme, setTheme, resolvedTheme } = useTheme()
   const [error, setError] = useState<string | null>(null)
   const [mcpInfo, setMcpInfo] = useState<{
     running: boolean
@@ -529,6 +530,65 @@ export function SettingsView() {
                       value={[settings.highlightOpacity]}
                       onValueChange={([v]) => run(() => setSetting("highlightOpacity", String(v)))}
                     />
+                  </div>
+                </div>
+
+                {/* Live preview: paper color + pattern + grain + highlight at the
+                    current values, so the user never flips to a page to verify. */}
+                <div className="rounded-lg border p-4">
+                  <div className="mb-2 text-[11px] uppercase tracking-wide text-muted-foreground">
+                    Preview
+                  </div>
+                  <div
+                    className="relative overflow-hidden rounded-md"
+                    style={{
+                      backgroundColor:
+                        (resolvedTheme === "dark" ? settings.pageBgDark : settings.pageBgLight) || undefined,
+                      ...(settings.pagePatternPath
+                        ? {
+                            backgroundImage: `url("${convertFileSrc(settings.pagePatternPath)}")`,
+                            backgroundSize: "cover",
+                            backgroundPosition: "center",
+                          }
+                        : {}),
+                    }}
+                  >
+                    {settings.pageGrain > 0 && (
+                      <div
+                        aria-hidden
+                        className="pointer-events-none absolute inset-0"
+                        style={{
+                          backgroundImage: PAPER_GRAIN_URI,
+                          opacity: (settings.pageGrain / 100) * 0.18,
+                          mixBlendMode: "multiply",
+                        }}
+                      />
+                    )}
+                    <p
+                      className="relative p-4 text-justify text-foreground/90"
+                      style={{
+                        fontFamily: READER_FONTS[settings.readerFontFamily]?.stack,
+                        fontSize: settings.readerFontSize,
+                        lineHeight: settings.readerLineHeight,
+                        letterSpacing: `${settings.readerLetterSpacing}px`,
+                      }}
+                    >
+                      The lighthouse keeper had not seen a ship in{" "}
+                      <span
+                        className="rounded px-0.5"
+                        style={{
+                          background: highlightCss(
+                            settings.themeColor,
+                            resolvedTheme === "dark",
+                            settings.highlightOpacity,
+                          ),
+                        }}
+                      >
+                        forty days
+                      </span>
+                      . He counted them the way other men count money, and found that the dark was
+                      winning.
+                    </p>
                   </div>
                 </div>
               </CardContent>
