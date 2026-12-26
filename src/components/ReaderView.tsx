@@ -10,6 +10,7 @@ import { Hint, InlineRename } from "@/components/inline"
 import { ErrorDialog } from "@/components/dialogs"
 import { PromptDialog } from "@/components/PromptDialog"
 import { usePlayer } from "@/lib/player"
+import { useTheme } from "@/lib/theme"
 import { useLibrary } from "@/lib/store"
 import { activeUnit, READER_FONTS } from "@/lib/story"
 import type { SentenceUnit } from "@/lib/store"
@@ -42,6 +43,7 @@ export function ReaderView({
     refresh,
   } = useLibrary()
   const player = usePlayer()
+  const { resolvedTheme } = useTheme()
   const book = books.find((b) => b.id === view.bookId)
   const chapter = chapters.find((c) => c.id === view.chapterId)
   const page = pages.find((p) => p.id === view.pageId)
@@ -589,8 +591,17 @@ export function ReaderView({
     }
   }
 
+  // Custom theme colors: highlight var feeds both the sliding overlay and the
+  // sentence spans; paper colors the reading page per resolved theme.
+  const hlColor = settings.readerHighlightColor || undefined
+  const paper = resolvedTheme === "dark" ? settings.pageBgDark : settings.pageBgLight
+  const readerStyle = {
+    ...(paper ? { background: paper } : {}),
+    ...(hlColor ? { "--hst-hl": hlColor } : {}),
+  } as React.CSSProperties
+
   return (
-    <div className="relative flex h-full flex-col">
+    <div className="relative flex h-full flex-col" style={readerStyle}>
       <div className="flex shrink-0 items-center gap-3 border-b px-6 py-3">
         {chapter.cover_path ? (
           <img
@@ -724,7 +735,7 @@ export function ReaderView({
               <div
                 ref={overlayRef}
                 aria-hidden
-                className="pointer-events-none absolute z-[-1] rounded bg-yellow-200 opacity-0 dark:bg-yellow-300/25"
+                className="pointer-events-none absolute z-[-1] rounded bg-[var(--hst-hl,#fef08a)] opacity-0 dark:bg-[var(--hst-hl,#fde047)]"
                 style={{ transition: "transform 110ms ease-out, width 110ms ease-out, height 110ms ease-out, opacity 150ms ease-out" }}
               />
             )}
@@ -750,7 +761,7 @@ export function ReaderView({
                     // span keeps only its padding. Sentence mode keeps span colors.
                     settings.readerHighlight !== "word" &&
                       seg.unit === active &&
-                      "bg-yellow-200 text-foreground dark:bg-yellow-300/25 dark:text-foreground",
+                      "bg-[var(--hst-hl,#fef08a)] text-foreground dark:bg-[var(--hst-hl,#fde047)] dark:text-foreground",
                   )}
                 >
                   {seg.text}

@@ -38,10 +38,20 @@ export const DEFAULT_SETTINGS = {
   readerLineHeight: 1.9,
   readerLetterSpacing: 0,
   readerHighlight: "word",
+  readerHighlightColor: "",
+  pageBgLight: "",
+  pageBgDark: "",
 };
 
 /** Karaoke highlight granularity options. */
 export const HIGHLIGHT_MODES = ["word", "sentence"] as const;
+
+/** Karaoke highlight swatches - empty string resets to the theme default yellow. */
+export const HIGHLIGHT_PRESETS = ["", "#fef08a", "#fdba74", "#fda4af", "#a7f3d0", "#7dd3fc", "#c4b5fd", "#f5d0fe"];
+
+/** Reader paper swatches per theme - empty string resets to the theme default. */
+export const PAPER_PRESETS_LIGHT = ["", "#ffffff", "#faf6ef", "#f4f1ea", "#eef2f0", "#f7f7f8"];
+export const PAPER_PRESETS_DARK = ["", "#0f0f10", "#15181d", "#161616", "#101613", "#14121a"];
 
 /** Reading typefaces available in Settings (system stacks only - offline-first). */
 export const READER_FONTS: Record<string, { label: string; group: "Serif" | "Sans"; stack: string }> = {
