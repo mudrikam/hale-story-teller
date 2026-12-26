@@ -9,7 +9,7 @@ import { ReaderView } from "@/components/ReaderView"
 import { SearchView } from "@/components/SearchView"
 import { SettingsView } from "@/components/SettingsView"
 import { SetupWizard } from "@/components/SetupWizard"
-import { MiniPlayerBar, PlayerProvider } from "@/lib/player"
+import { PlayerBarShell, PlayerProvider } from "@/lib/player"
 import { useLibrary } from "@/lib/store"
 import type { View } from "@/lib/nav"
 
@@ -55,7 +55,7 @@ function Shell() {
               {view.name === "search" && <SearchView navigate={navigate} />}
               {view.name === "settings" && <SettingsView />}
             </main>
-            {view.name !== "reader" && <MiniPlayerBar navigate={navigate} />}
+            {view.name !== "reader" && <PlayerBarShell navigate={navigate} />}
           </SidebarInset>
         </SidebarProvider>
       </PlayerProvider>

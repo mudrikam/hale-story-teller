@@ -11,8 +11,21 @@ import {
   type ReactNode,
 } from "react"
 import { convertFileSrc } from "@tauri-apps/api/core"
-import { Pause, Play } from "lucide-react"
+import {
+  BookOpen,
+  ChevronLeft,
+  ChevronRight,
+  Pause,
+  Play,
+  SkipBack,
+  Volume2,
+  VolumeX,
+} from "lucide-react"
 import { api } from "./api"
+import { useLibrary } from "./store"
+import { Hint } from "@/components/inline"
+import { Button } from "@/components/ui/button"
+import { Slider } from "@/components/ui/slider"
 
 export interface PlayerPage {
   bookId: number
@@ -178,56 +191,122 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   )
 }
 
-/** Compact bar shown under every non-reader view while a page is loaded. */
-export function MiniPlayerBar({
+/** Full player bar shown under every non-reader view - IDENTICAL to the reader's
+ * bar (same layout, same controls), so navigating never changes the player. */
+export function PlayerBarShell({
   navigate,
 }: {
   navigate: (v: { name: "reader"; bookId: number; chapterId: number; pageId: number }) => void
 }) {
   const player = usePlayer()
+  const { books, chapters, pages } = useLibrary()
   const [now, setNow] = useState(0)
-  const page = player.page
 
-  // 4 Hz sampling is plenty for a progress strip (keeps re-renders local to this bar).
+  // 4 Hz sampling is plenty for the progress strip (keeps re-renders local).
   useEffect(() => {
     if (!player.playing) return
     const iv = setInterval(() => setNow(player.el()?.currentTime ?? 0), 250)
     return () => clearInterval(iv)
   }, [player.playing, player])
 
+  const page = player.page
   if (!page) return null
-  const pct = player.duration > 0 ? Math.min(100, (now / player.duration) * 100) : 0
+  const book = books.find((b) => b.id === page.bookId)
+  const flat = book
+    ? chapters
+        .filter((c) => c.book_id === book.id)
+        .sort((a, b) => a.idx - b.idx)
+        .flatMap((c) =>
+          pages
+            .filter((p) => p.chapter_id === c.id)
+            .sort((a, b) => a.idx - b.idx)
+            .map((p) => ({ chapterId: c.id, pageId: p.id })),
+        )
+    : []
+  const idx = flat.findIndex((f) => f.pageId === page.pageId)
+  const prev = idx > 0 ? flat[idx - 1] : null
+  const next = idx >= 0 && idx < flat.length - 1 ? flat[idx + 1] : null
+  const duration = player.duration
+  const pageId = page.pageId
+  const pageBookId = page.bookId
+  const goReader = () =>
+    navigate({ name: "reader", bookId: pageBookId, chapterId: page.chapterId, pageId })
+  const goPage = (t: { chapterId: number; pageId: number }) =>
+    navigate({ name: "reader", bookId: pageBookId, chapterId: t.chapterId, pageId: t.pageId })
+
   return (
-    <div className="flex h-11 shrink-0 items-center gap-3 border-t bg-card px-4">
-      <button
-        type="button"
-        className="flex min-w-0 flex-1 items-center gap-2 rounded-full text-left"
-        onClick={() =>
-          navigate({ name: "reader", bookId: page.bookId, chapterId: page.chapterId, pageId: page.pageId })
-        }
-        title="Open page"
-      >
-        <span className="size-2 shrink-0 rounded-full bg-primary" />
-        <span className="min-w-0 flex-1 truncate text-xs">
-          <span className="font-medium">{page.title}</span>
-          <span className="text-muted-foreground"> - {page.bookTitle}</span>
-        </span>
-        <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">
-          {Math.floor(now / 60)}:{String(Math.floor(now % 60)).padStart(2, "0")} /{" "}
-          {Math.floor(player.duration / 60)}:{String(Math.floor(player.duration % 60)).padStart(2, "0")}
-        </span>
-      </button>
-      <div className="h-1 w-24 overflow-hidden rounded-full bg-muted">
-        <div className="h-full rounded-full bg-primary" style={{ width: `${pct}%` }} />
+    <div className="flex shrink-0 items-center gap-3 border-t bg-card px-6 py-3">
+      <Hint label="Back to page">
+        <Button variant="ghost" size="icon" className="rounded-full" onClick={goReader}>
+          <BookOpen />
+        </Button>
+      </Hint>
+      <Hint label="Previous page">
+        <Button
+          variant="ghost"
+          size="icon"
+          className="rounded-full"
+          disabled={!prev}
+          onClick={() => prev && goPage(prev)}
+        >
+          <ChevronLeft />
+        </Button>
+      </Hint>
+      <Hint label="Skip to start">
+        <Button variant="ghost" size="icon" className="rounded-full" onClick={() => player.seek(0)}>
+          <SkipBack />
+        </Button>
+      </Hint>
+      <Hint label={player.playing ? "Pause" : "Play"}>
+        <Button size="icon" className="size-10 rounded-full" onClick={player.toggle}>
+          {player.playing ? <Pause /> : <Play />}
+        </Button>
+      </Hint>
+      <Hint label="Next page">
+        <Button
+          variant="ghost"
+          size="icon"
+          className="rounded-full"
+          disabled={!next}
+          onClick={() => next && goPage(next)}
+        >
+          <ChevronRight />
+        </Button>
+      </Hint>
+      <Slider
+        className="flex-1"
+        min={0}
+        max={Math.max(duration, 0.1)}
+        step={0.1}
+        value={[Math.min(now, duration)]}
+        onValueChange={([v]) => player.seek(v)}
+      />
+      <span className="min-w-20 shrink-0 text-center text-xs tabular-nums text-muted-foreground">
+        {Math.floor(now / 60)}:{String(Math.floor(now % 60)).padStart(2, "0")} /{" "}
+        {Math.floor(duration / 60)}:{String(Math.floor(duration % 60)).padStart(2, "0")}
+      </span>
+      <Hint label={player.muted ? "Unmute" : "Mute"}>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="rounded-full"
+          onClick={() => player.setMuted(!player.muted)}
+        >
+          {player.muted ? <VolumeX /> : <Volume2 />}
+        </Button>
+      </Hint>
+      <div className="w-20 shrink-0">
+        <Slider
+          min={0}
+          max={1}
+          step={0.05}
+          value={[player.muted ? 0 : player.volume]}
+          onValueChange={([v]) => {
+            player.setMuted(false)
+            player.setVolume(v)
+          }}
+        />
       </div>
-      <button
-        type="button"
-        className="grid size-8 shrink-0 place-items-center rounded-full border border-border hover:bg-accent"
-        onClick={player.toggle}
-        title={player.playing ? "Pause" : "Play"}
-      >
-        {player.playing ? <Pause className="size-3.5" /> : <Play className="size-3.5" />}
-      </button>
     </div>
   )
 }
