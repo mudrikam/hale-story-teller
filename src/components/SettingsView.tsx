@@ -69,10 +69,27 @@ export function SettingsView() {
     })
 
   const ResetButton = ({ onReset }: { onReset: () => void }) => (
-    <div className="mt-4 flex justify-end">
-      <Button variant="outline" size="sm" className="rounded-full" onClick={onReset}>
-        <RotateCcw /> Reset to default
-      </Button>
+    <Button variant="outline" size="sm" className="rounded-full" onClick={onReset}>
+      <RotateCcw /> Reset to default
+    </Button>
+  )
+
+  // Per-page header: the tab's own title + its Reset on the right.
+  const PageHeader = ({
+    title,
+    description,
+    onReset,
+  }: {
+    title: string
+    description?: string
+    onReset: () => void
+  }) => (
+    <div className="mb-4 flex items-center justify-between gap-4">
+      <div>
+        <h3 className="text-lg font-semibold">{title}</h3>
+        {description && <p className="text-xs text-muted-foreground">{description}</p>}
+      </div>
+      <ResetButton onReset={onReset} />
     </div>
   )
 
@@ -106,6 +123,16 @@ export function SettingsView() {
         <div className="space-y-4">
           {tab === "models" && (
             <>
+              <PageHeader
+                title="Models"
+                description="Narration settings and the installed engine."
+                onReset={() =>
+                  resetTab({
+                    voice: DEFAULT_SETTINGS.voice,
+                    speed: String(DEFAULT_SETTINGS.speed),
+                  })
+                }
+              />
               <Card>
               <CardHeader>
                 <CardTitle>Narration</CardTitle>
@@ -153,25 +180,26 @@ export function SettingsView() {
                 </div>
               </CardContent>
             </Card>
-              <ResetButton
-                onReset={() =>
-                  resetTab({
-                    voice: DEFAULT_SETTINGS.voice,
-                    speed: String(DEFAULT_SETTINGS.speed),
-                  })
-                }
-              />
             <ModelsSection />
             </>
           )}
 
           {tab === "reading" && (
             <>
+              <PageHeader
+                title="Reading"
+                description="How story pages look while you read and write."
+                onReset={() =>
+                  resetTab({
+                    readerFontSize: String(DEFAULT_SETTINGS.readerFontSize),
+                    readerFontFamily: DEFAULT_SETTINGS.readerFontFamily,
+                    readerLineHeight: String(DEFAULT_SETTINGS.readerLineHeight),
+                    readerLetterSpacing: String(DEFAULT_SETTINGS.readerLetterSpacing),
+                    readerHighlight: DEFAULT_SETTINGS.readerHighlight,
+                  })
+                }
+              />
               <Card>
-              <CardHeader>
-                <CardTitle>Reading</CardTitle>
-                <CardDescription>How story pages look while you read and write.</CardDescription>
-              </CardHeader>
               <CardContent className="space-y-6">
                 <div className="flex items-center justify-between gap-4">
                   <div>
@@ -308,11 +336,15 @@ export function SettingsView() {
 
           {tab === "appearance" && (
             <>
+              <PageHeader
+                title="Appearance"
+                description="Choose how the app looks on this device."
+                onReset={() => {
+                  setTheme("system")
+                  resetTab({ themeColor: "", pageBgLight: "", pageBgDark: "" })
+                }}
+              />
               <Card>
-              <CardHeader>
-                <CardTitle>Appearance</CardTitle>
-                <CardDescription>Choose how the app looks on this device.</CardDescription>
-              </CardHeader>
               <CardContent className="space-y-6">
                 <div className="flex items-center justify-between gap-4">
                   <div>
