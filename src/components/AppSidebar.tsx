@@ -339,7 +339,7 @@ export function AppSidebar({
                                       <div
                                         key={p.id}
                                         className={cn(
-                                          "flex cursor-pointer items-center gap-2 rounded-md px-2 py-0.5 pl-3 text-xs hover:bg-accent",
+                                          "flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 pl-3 text-xs hover:bg-accent",
                                           view.name === "reader" && view.pageId === p.id && "bg-accent/60 font-medium",
                                         )}
                                         onClick={() => openPage(book.id, chapter.id, p.id)}
