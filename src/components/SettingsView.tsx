@@ -69,7 +69,7 @@ export function SettingsView() {
     })
 
   const ResetButton = ({ onReset }: { onReset: () => void }) => (
-    <div className="mb-4 flex justify-end">
+    <div className="mt-4 flex justify-end">
       <Button variant="outline" size="sm" className="rounded-full" onClick={onReset}>
         <RotateCcw /> Reset to default
       </Button>
@@ -106,14 +106,6 @@ export function SettingsView() {
         <div className="space-y-4">
           {tab === "models" && (
             <>
-              <ResetButton
-                onReset={() =>
-                  resetTab({
-                    voice: DEFAULT_SETTINGS.voice,
-                    speed: String(DEFAULT_SETTINGS.speed),
-                  })
-                }
-              />
               <Card>
               <CardHeader>
                 <CardTitle>Narration</CardTitle>
@@ -161,23 +153,20 @@ export function SettingsView() {
                 </div>
               </CardContent>
             </Card>
+              <ResetButton
+                onReset={() =>
+                  resetTab({
+                    voice: DEFAULT_SETTINGS.voice,
+                    speed: String(DEFAULT_SETTINGS.speed),
+                  })
+                }
+              />
             <ModelsSection />
             </>
           )}
 
           {tab === "reading" && (
             <>
-              <ResetButton
-                onReset={() =>
-                  resetTab({
-                    readerFontSize: String(DEFAULT_SETTINGS.readerFontSize),
-                    readerFontFamily: DEFAULT_SETTINGS.readerFontFamily,
-                    readerLineHeight: String(DEFAULT_SETTINGS.readerLineHeight),
-                    readerLetterSpacing: String(DEFAULT_SETTINGS.readerLetterSpacing),
-                    readerHighlight: DEFAULT_SETTINGS.readerHighlight,
-                  })
-                }
-              />
               <Card>
               <CardHeader>
                 <CardTitle>Reading</CardTitle>
@@ -303,17 +292,22 @@ export function SettingsView() {
                 </div>
               </CardContent>
             </Card>
+              <ResetButton
+                onReset={() =>
+                  resetTab({
+                    readerFontSize: String(DEFAULT_SETTINGS.readerFontSize),
+                    readerFontFamily: DEFAULT_SETTINGS.readerFontFamily,
+                    readerLineHeight: String(DEFAULT_SETTINGS.readerLineHeight),
+                    readerLetterSpacing: String(DEFAULT_SETTINGS.readerLetterSpacing),
+                    readerHighlight: DEFAULT_SETTINGS.readerHighlight,
+                  })
+                }
+              />
             </>
           )}
 
           {tab === "appearance" && (
             <>
-              <ResetButton
-                onReset={() => {
-                  setTheme("system")
-                  resetTab({ themeColor: "", pageBgLight: "", pageBgDark: "" })
-                }}
-              />
               <Card>
               <CardHeader>
                 <CardTitle>Appearance</CardTitle>
@@ -427,6 +421,12 @@ export function SettingsView() {
                 ))}
               </CardContent>
             </Card>
+            <ResetButton
+              onReset={() => {
+                setTheme("system")
+                resetTab({ themeColor: "", pageBgLight: "", pageBgDark: "" })
+              }}
+            />
             </>
           )}
 
