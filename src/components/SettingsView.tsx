@@ -497,6 +497,26 @@ export function SettingsView() {
                   </div>
                 </div>
 
+                {settings.pagePatternPath && (
+                  <div className="flex items-center justify-between gap-4">
+                    <div>
+                      <div className="text-sm font-medium">Pattern size</div>
+                      <div className="text-xs text-muted-foreground">
+                        Tile size of the pattern ({settings.pagePatternSize} px)
+                      </div>
+                    </div>
+                    <div className="flex w-56 items-center gap-3">
+                      <Slider
+                        min={40}
+                        max={400}
+                        step={10}
+                        value={[settings.pagePatternSize]}
+                        onValueChange={([v]) => run(() => setSetting("pagePatternSize", String(v)))}
+                      />
+                    </div>
+                  </div>
+                )}
+
                 <div className="flex items-center justify-between gap-4">
                   <div>
                     <div className="text-sm font-medium">Paper grain</div>
@@ -547,8 +567,8 @@ export function SettingsView() {
                       ...(settings.pagePatternPath
                         ? {
                             backgroundImage: `url("${convertFileSrc(settings.pagePatternPath)}")`,
-                            backgroundSize: "cover",
-                            backgroundPosition: "center",
+                            backgroundRepeat: "repeat",
+                            backgroundSize: `${settings.pagePatternSize}px auto`,
                           }
                         : {}),
                     }}
@@ -601,6 +621,7 @@ export function SettingsView() {
                   pageBgLight: "",
                   pageBgDark: "",
                   pagePatternPath: "",
+                  pagePatternSize: "120",
                   pageGrain: "0",
                   highlightOpacity: "45",
                 })

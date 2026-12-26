@@ -87,8 +87,10 @@ export interface Settings {
   /** Reader page paper background per theme (hex) - empty string = theme default. */
   pageBgLight: string;
   pageBgDark: string;
-  /** Optional pattern image (absolute path) drawn over the reading paper. */
+  /** Optional pattern image (absolute path) TILED over the reading paper. */
   pagePatternPath: string;
+  /** Pattern tile size in px (one axis; height auto). */
+  pagePatternSize: number;
   /** Grain overlay amount 0-100 (simulates book paper texture). */
   pageGrain: number;
   /** Karaoke highlight opacity 5-100 for the custom theme color. */

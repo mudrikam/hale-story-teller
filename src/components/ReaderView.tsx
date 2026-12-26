@@ -602,8 +602,8 @@ export function ReaderView({
     ...(settings.pagePatternPath
       ? {
           backgroundImage: `url("${convertFileSrc(settings.pagePatternPath)}")`,
-          backgroundSize: "cover",
-          backgroundPosition: "center",
+          backgroundRepeat: "repeat",
+          backgroundSize: `${settings.pagePatternSize}px auto`,
         }
       : {}),
   } as React.CSSProperties

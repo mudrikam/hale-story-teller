@@ -116,6 +116,9 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       pageBgLight: map.get("pageBgLight") ?? DEFAULT_SETTINGS.pageBgLight,
       pageBgDark: map.get("pageBgDark") ?? DEFAULT_SETTINGS.pageBgDark,
       pagePatternPath: map.get("pagePatternPath") ?? DEFAULT_SETTINGS.pagePatternPath,
+      pagePatternSize:
+        Number(map.get("pagePatternSize") ?? DEFAULT_SETTINGS.pagePatternSize) ||
+        DEFAULT_SETTINGS.pagePatternSize,
       pageGrain: Number(map.get("pageGrain") ?? DEFAULT_SETTINGS.pageGrain) || 0,
       highlightOpacity:
         Number(map.get("highlightOpacity") ?? DEFAULT_SETTINGS.highlightOpacity) ||

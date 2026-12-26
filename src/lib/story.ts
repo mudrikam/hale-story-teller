@@ -42,6 +42,7 @@ export const DEFAULT_SETTINGS = {
   pageBgLight: "",
   pageBgDark: "",
   pagePatternPath: "",
+  pagePatternSize: 120,
   pageGrain: 0,
   highlightOpacity: 45,
 };
