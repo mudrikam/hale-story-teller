@@ -608,13 +608,13 @@ export function ReaderView({
       ? "rgba(253, 224, 71, 0.25)"
       : "#fef08a"
   const paper = resolvedTheme === "dark" ? settings.pageBgDark : settings.pageBgLight
-  const readerStyle = {
-    ...(paper ? { background: paper } : {}),
-    ...{ "--hst-hl": hlVar },
-  } as React.CSSProperties
+  // Paper colors the READING AREA only - the header keeps the normal light/dark
+  // surface (like the sidebar); the highlight var must cover both regions.
+  const paperStyle = paper ? ({ background: paper } as React.CSSProperties) : undefined
+  const hlVarStyle = { "--hst-hl": hlVar } as React.CSSProperties
 
   return (
-    <div className="relative flex h-full flex-col" style={readerStyle}>
+    <div className="relative flex h-full flex-col" style={hlVarStyle}>
       <div className="flex shrink-0 items-center gap-3 border-b px-6 py-3">
         {chapter.cover_path ? (
           <img
@@ -742,7 +742,7 @@ export function ReaderView({
       </div>
 
       {ready ? (
-        <div className="relative flex-1 overflow-y-auto px-6 py-10 sm:px-14">
+        <div className="relative flex-1 overflow-y-auto px-6 py-10 sm:px-14" style={paperStyle}>
           <div className="relative isolate mx-auto max-w-[680px]">
             {settings.readerHighlight === "word" && (
               <div
@@ -785,7 +785,7 @@ export function ReaderView({
           </div>
         </div>
       ) : (
-        <div className="flex-1 overflow-y-auto px-6 py-10">
+        <div className="flex-1 overflow-y-auto px-6 py-10" style={paperStyle}>
           <div className="mx-auto max-w-[680px]">
             {!draft.trim() && !editing ? (
               <div className="mt-20 text-center">

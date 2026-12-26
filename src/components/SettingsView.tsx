@@ -321,7 +321,7 @@ export function SettingsView() {
                     <input
                       type="color"
                       aria-label="Custom theme color"
-                      className="size-6 cursor-pointer rounded-full border border-border bg-transparent p-0"
+                      className="hst-color-input size-6 cursor-pointer border border-border"
                       value={settings.themeColor || "#7c3aed"}
                       onChange={(e) => run(() => setSetting("themeColor", e.target.value))}
                     />
@@ -356,7 +356,7 @@ export function SettingsView() {
                       <input
                         type="color"
                         aria-label={`Custom ${row.label}`}
-                        className="size-6 cursor-pointer rounded-full border border-border bg-transparent p-0"
+                        className="hst-color-input size-6 cursor-pointer border border-border"
                         value={settings[row.key] || (row.key === "pageBgLight" ? "#ffffff" : "#0f0f10")}
                         onChange={(e) => run(() => setSetting(row.key, e.target.value))}
                       />

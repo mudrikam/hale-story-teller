@@ -168,4 +168,20 @@
   ::-webkit-scrollbar-corner {
     background: transparent;
   }
+  /* Color pickers render as CIRCLES (native input[type=color] is a rectangle). */
+  .hst-color-input {
+    -webkit-appearance: none;
+    appearance: none;
+    border: none;
+    padding: 0;
+    border-radius: 9999px;
+    overflow: hidden;
+  }
+  .hst-color-input::-webkit-color-swatch-wrapper {
+    padding: 0;
+  }
+  .hst-color-input::-webkit-color-swatch {
+    border: none;
+    border-radius: 9999px;
+  }
 }
