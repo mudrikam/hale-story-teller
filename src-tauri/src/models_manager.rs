@@ -446,23 +446,38 @@ pub fn uninstall(app: AppHandle, root: PathBuf, slug: String) {
     });
 }
 
-/// Reinstall = reset done-steps then install (repairs a corrupt install).
+/// Reinstall = TRUE clean reinstall per user intent: stop server, uninstall the
+/// card's own artifacts, wipe ALL progress, then run every install step fresh.
 pub fn reinstall(app: AppHandle, root: PathBuf, slug: String) {
+    if INSTALLING.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        return;
+    }
     let app2 = app.clone();
     std::thread::spawn(move || {
-        let _ = with_conn_db(&root, |conn| {
-            let done: Vec<String> = read_steps(conn, &slug)
-                .into_iter()
-                .filter(|s| s != "__all__")
-                .collect();
-            let _ = conn.execute(
-                "UPDATE model_state SET steps_done = ?2 WHERE slug = ?1",
-                rusqlite::params![slug, serde_json::to_string(&done).unwrap_or_default()],
-            );
+        let r = with_conn_db(&root, |conn| {
+            let card = load_card(conn, &slug)?;
+            crate::tts::stop_server();
+            emit(&app2, &slug, "reinstall", "removing old files", 5);
+            // 1) clean: remove the card's own artifacts (packages, caches, files)
+            run_spec(&app2, &root, conn, &slug, &card.uninstall_spec, 5, 30)?;
+            // 2) wipe all progress so every install step runs fresh
+            set_state(conn, &slug, "not_installed", "", "");
+            emit(&app2, &slug, "reinstall", "installing fresh", 30);
+            // 3) fresh install, every step (set_state above cleared steps_done)
+            run_spec(&app2, &root, conn, &slug, &card.install_spec, 30, 95)?;
+            set_state(conn, &slug, "ready", &card.version, "");
             Ok(())
         });
-        crate::tts::stop_server();
-        install(app2, root, slug);
+        if let Err(e) = r {
+            let _ = with_conn_db(&root, |conn| {
+                set_state(conn, &slug, "error", "", &e);
+                Ok(())
+            });
+            emit(&app2, &slug, "error", &e, 100);
+        } else {
+            emit(&app2, &slug, "done", "reinstalled", 100);
+        }
+        INSTALLING.store(false, std::sync::atomic::Ordering::SeqCst);
     });
 }
 
