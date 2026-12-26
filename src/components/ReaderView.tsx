@@ -197,19 +197,33 @@ export function ReaderView({
   }, [page, ready, getWords])
 
   // Resume: chapter-level progress applies when it points at this page.
+  // GUARD: if the global player is already playing THIS file, never poke the
+  // element - applying a stale saved position (up to 2s+ old) makes the audio
+  // jump backwards and repeat words. Resume only applies to not-yet-loaded files.
   useEffect(() => {
-    if (!chapter || !page || !ready) return
+    if (!chapter || !page || !ready || !book || !page.audio_path) return
     let live = true
+    const audioPath = page.audio_path
     api
       .getProgress(chapter.id)
       .then((progress) => {
-        if (live && progress && progress.page_id === page.id) {
-          resumePos.current = progress.position
-          const a = player.el()
-          if (a && loadedPathRef.current === page.audio_path) {
-            a.currentTime = progress.position
-          }
-          setTime(progress.position)
+        if (!live || !progress || progress.page_id !== page.id) return
+        resumePos.current = progress.position
+        setTime(progress.position)
+        const a = player.el()
+        if (!a) return
+        const samePlaying = loadedPathRef.current === audioPath && player.playing
+        if (samePlaying) return // playback is ahead of the saved position - leave it
+        if (loadedPathRef.current !== audioPath) {
+          // file not loaded yet: (re)load it at the saved position
+          loadedPathRef.current = audioPath
+          player.load(
+            { bookId: book.id, pageId: page.id, chapterId: chapter.id, title: page.title, bookTitle: book.title },
+            audioPath,
+            { autoplay: false, at: progress.position },
+          )
+        } else {
+          a.currentTime = progress.position
         }
       })
       .catch((err: unknown) => {
