@@ -147,9 +147,21 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       last = now;
       if (mounted.current) reload();
     });
+    // Model installs finish while the app is open - keep modelReady honest so
+    // draft pages show Generate instead of a stale "Set up TTS engine" CTA.
+    const unlistenModel = listen<{ stage: string }>("hale-model-status", async (e) => {
+      if (e.payload.stage !== "done" && e.payload.stage !== "error") return;
+      try {
+        const s = await api.ttsStatus();
+        if (mounted.current) setModelReady(s.ready);
+      } catch {
+        // ignore - next refresh catches up
+      }
+    });
     return () => {
       mounted.current = false;
       unlisten.then((f) => f()).catch(() => {});
+      unlistenModel.then((f) => f()).catch(() => {});
     };
   }, [boot, reload]);
 

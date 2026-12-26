@@ -365,6 +365,7 @@ export function ReaderView({
   // Publish the generate controls: CTA (no engine), Generate (draft), Regenerate (ready).
   useEffect(() => {
     if (!page || !book) return
+    const hasText = (ready ? page.text : draft).trim().length > 0
     const mode: "generate" | "regenerate" | "cta" = !modelReady
       ? "cta"
       : ready && !audioMissing
@@ -379,6 +380,8 @@ export function ReaderView({
       progress: genProgress,
       modelReady,
       mode,
+      disabled: mode === "generate" && !hasText,
+      hint: mode === "generate" && !hasText ? "Write some text first to narrate this page" : undefined,
       run: () => {
         generate(mode === "generate").catch((err: unknown) =>
           setError(err instanceof Error ? err.message : String(err)),
@@ -387,7 +390,7 @@ export function ReaderView({
     })
     return () => player.setGen(null)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [generating, genProgress, modelReady, ready, audioMissing, page?.id])
+  }, [generating, genProgress, modelReady, ready, audioMissing, page?.id, draft, page?.text])
 
   // Autoscroll active sentence to center while playing.
   useEffect(() => {

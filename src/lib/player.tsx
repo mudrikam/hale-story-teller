@@ -48,6 +48,9 @@ export interface GenState {
   progress: string
   modelReady: boolean
   mode: "generate" | "regenerate" | "cta"
+  /** Generate disabled (empty page) - bar shows the hint instead of the action. */
+  disabled?: boolean
+  hint?: string
   run: () => void
 }
 
@@ -396,7 +399,8 @@ export function PlayerBar({
                 variant="ghost"
                 size="icon"
                 className="rounded-full"
-                disabled={gen.generating}
+                disabled={gen.generating || gen.disabled}
+                title={gen.hint}
                 onClick={gen.run}
               >
                 {gen.generating ? <LoaderCircle className="animate-spin" /> : gen.mode === "generate" ? <Zap /> : <RefreshCw />}
@@ -405,6 +409,9 @@ export function PlayerBar({
           )}
           {gen?.generating && gen.progress && (
             <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{gen.progress}</span>
+          )}
+          {gen?.disabled && gen.hint && !gen.generating && (
+            <span className="shrink-0 text-xs text-muted-foreground">{gen.hint}</span>
           )}
         </>
       )}
