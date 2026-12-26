@@ -22,7 +22,6 @@ const THEMES: { value: Theme; label: string }[] = [
 
 const TABS = [
   { id: "models", label: "Models" },
-  { id: "narration", label: "Narration" },
   { id: "reading", label: "Reading" },
   { id: "appearance", label: "Appearance" },
   { id: "data", label: "Data" },
@@ -105,8 +104,7 @@ export function SettingsView() {
         </div>
 
         <div className="space-y-4">
-          {tab === "models" && <ModelsSection />}
-          {tab === "narration" && (
+          {tab === "models" && (
             <>
               <ResetButton
                 onReset={() =>
@@ -163,6 +161,7 @@ export function SettingsView() {
                 </div>
               </CardContent>
             </Card>
+            <ModelsSection />
             </>
           )}
 
