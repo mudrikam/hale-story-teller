@@ -1,4 +1,4 @@
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { ChevronRight, BookOpen, FileText, Home, Moon, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings, Sun } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useTheme } from "@/lib/theme"
@@ -52,6 +52,14 @@ export function AppSidebar({
   const { openMenu, menuNode } = useContextMenu()
   const { toggleSidebar, state: sidebarState } = useSidebar()
   const { theme, setTheme } = useTheme()
+  const [appVersion, setAppVersion] = useState("")
+  useEffect(() => {
+    import("@tauri-apps/api/app")
+      .then((m) => m.getVersion())
+      .then(setAppVersion)
+      .catch(() => {})
+  }, [])
+  const toggleTheme = () => setTheme(theme === "dark" ? "light" : "dark")
   const collapsed = sidebarState === "collapsed"
 
   // Expanded books persist across sessions (localStorage), nothing auto-expands.
@@ -418,7 +426,7 @@ export function AppSidebar({
         </button>
         <button
           type="button"
-          onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+          onClick={toggleTheme}
           className={cn(
             "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-accent",
             collapsed && "justify-center",
@@ -427,6 +435,9 @@ export function AppSidebar({
           {theme === "dark" ? <Sun className="size-4 shrink-0 text-muted-foreground" /> : <Moon className="size-4 shrink-0 text-muted-foreground" />}
           <span className={cn(collapsed && "hidden")}>{theme === "dark" ? "Light mode" : "Dark mode"}</span>
         </button>
+        <div className={cn("px-2 text-[10px] tabular-nums text-muted-foreground/70", collapsed && "hidden")}>
+          Hale Story Teller{appVersion ? ` v${appVersion}` : ""}
+        </div>
       </SidebarFooter>
 
       <NewBookDialog

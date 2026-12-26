@@ -22,6 +22,7 @@ export function SettingsView() {
   const { settings, setSetting, dataRoot, modelReady, refresh } = useLibrary()
   const { theme, setTheme } = useTheme()
   const [error, setError] = useState<string | null>(null)
+  const [version, setVersion] = useState("")
   const [mcpInfo, setMcpInfo] = useState<{
     running: boolean
     port: number
@@ -33,6 +34,10 @@ export function SettingsView() {
   const [mcpPort, setMcpPort] = useState("8765")
 
   useEffect(() => {
+    import("@tauri-apps/api/app")
+      .then((m) => m.getVersion())
+      .then(setVersion)
+      .catch(() => {})
     api
       .getMcpInfo()
       .then(setMcpInfo)
@@ -46,7 +51,10 @@ export function SettingsView() {
   return (
     <div className="h-full overflow-y-auto">
       <div className="mx-auto max-w-2xl p-8">
-        <h2 className="mb-4 text-xl font-semibold">Settings</h2>
+        <h2 className="mb-1 text-xl font-semibold">Settings</h2>
+        <p className="mb-4 text-xs text-muted-foreground">
+          Hale Story Teller{version ? ` v${version}` : ""}
+        </p>
         <div className="space-y-4">
           <Card>
             <CardHeader>
