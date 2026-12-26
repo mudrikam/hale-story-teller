@@ -404,16 +404,18 @@ export function ReaderView({
   goNextRef.current = goNext
   autoAdvanceRef.current = autoAdvance
 
-  const generate = async () => {
+  const generate = async (autoPlay = true) => {
     if (!book || !chapter || !page || !dataRoot) return
     const text = !ready && draftDirty.current ? draft : page.text
+    // Regenerate keeps the listening position (no auto-play, no jump back to 0).
+    const resumeAt = autoPlay ? 0 : audioRef.current?.currentTime ?? 0
     try {
       if (!text.trim()) {
         throw new Error("Page text is empty. Paste a story before generating.")
       }
       setGenerating(true)
       setGenProgress("Synthesizing... 0s")
-      setWantPlay(true)
+      if (autoPlay) setWantPlay(true)
       if (genTimer.current) clearInterval(genTimer.current)
       const started = Date.now()
       genTimer.current = setInterval(
@@ -435,6 +437,12 @@ export function ReaderView({
       setWords(units)
       setAudioMissing(false)
       await refresh()
+      // Regenerate: restore the listening position on the fresh file, paused.
+      const audioEl = audioRef.current
+      if (!autoPlay && resumeAt > 0 && audioEl) {
+        audioEl.pause()
+        audioEl.currentTime = resumeAt
+      }
     } catch (err) {
       setWantPlay(false)
       setError(err instanceof Error ? err.message : String(err))
@@ -820,7 +828,7 @@ export function ReaderView({
                 className="rounded-full"
                 disabled={generating}
                 onClick={() => {
-                  generate().catch((err: unknown) =>
+                  generate(false).catch((err: unknown) =>
                     setError(err instanceof Error ? err.message : String(err)),
                   )
                 }}
