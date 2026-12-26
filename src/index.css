@@ -130,6 +130,18 @@
   html {
     @apply font-sans;
   }
+  /* Desktop-app feel: text is not selectable by drag. Only real input surfaces
+     (textarea, input, contenteditable) keep native selection. */
+  body {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  input,
+  textarea,
+  [contenteditable] {
+    -webkit-user-select: text;
+    user-select: text;
+  }
   /* shadcn-style scrollbars: thin, rounded, theme-aware */
   * {
     scrollbar-width: thin;
