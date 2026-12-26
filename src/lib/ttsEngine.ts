@@ -15,9 +15,7 @@ export async function synthesizeAndSavePage(
   _dataRoot: string,
   voice: string,
   speed: number,
-  onProgress?: (done: number, total: number) => void,
 ): Promise<Word[]> {
-  onProgress?.(1, 1);
   const res = await api.ttsGenerate(text, voice, speed);
   await api.savePageAudio(bookId, pageId, res.wav_b64);
   await api.saveNarration(

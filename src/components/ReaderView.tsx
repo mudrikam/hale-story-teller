@@ -65,6 +65,7 @@ export function ReaderView({
   const [wantPlay, setWantPlay] = useState(false)
   const draftDirty = useRef(false)
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const genTimer = useRef<ReturnType<typeof setInterval> | null>(null)
 
   const ready = page?.status === "ready" && !!page.audio_path && !audioMissing
   const duration = audioDuration || (words.length ? words[words.length - 1].end : 0) || page?.duration || 0
@@ -409,8 +410,14 @@ export function ReaderView({
         throw new Error("Page text is empty. Paste a story before generating.")
       }
       setGenerating(true)
-      setGenProgress("")
+      setGenProgress("Synthesizing... 0s")
       setWantPlay(true)
+      if (genTimer.current) clearInterval(genTimer.current)
+      const started = Date.now()
+      genTimer.current = setInterval(
+        () => setGenProgress(`Synthesizing... ${Math.floor((Date.now() - started) / 1000)}s`),
+        1000,
+      )
       if (draftDirty.current) {
         await updatePageText(page.id, text)
         draftDirty.current = false
@@ -422,7 +429,6 @@ export function ReaderView({
         dataRoot,
         settings.voice,
         settings.speed,
-        (done, total) => setGenProgress(`Synthesizing sentence ${done}/${total}`),
       )
       setWords(units)
       setAudioMissing(false)
@@ -431,6 +437,10 @@ export function ReaderView({
       setWantPlay(false)
       setError(err instanceof Error ? err.message : String(err))
     } finally {
+      if (genTimer.current) {
+        clearInterval(genTimer.current)
+        genTimer.current = null
+      }
       setGenerating(false)
     }
   }
