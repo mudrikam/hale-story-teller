@@ -585,7 +585,7 @@ export function ReaderView({
 
       {ready ? (
         <div className="relative flex-1 overflow-y-auto px-6 py-10 sm:px-14">
-          <div className="relative mx-auto max-w-[680px]">
+          <div className="relative isolate mx-auto max-w-[680px]">
             {settings.readerHighlight === "word" && (
               <div
                 ref={overlayRef}
