@@ -591,20 +591,19 @@ export function ReaderView({
     }
   }
 
-  // Custom theme colors: highlight var feeds both the sliding overlay and the
-  // sentence spans; paper colors the reading page per resolved theme.
-  // Dark theme renders the picked color TRANSLUCENT ("tipis") - the settings
-  // swatches always show the solid color itself.
+  // Karaoke highlight follows the GLOBAL theme color (not a separate setting):
+  // dark theme renders it translucent ("tipis"), light solid; without a theme
+  // color the theme-default yellows apply.
   const hexA = (hex: string, a: number) => {
     const h = hex.replace("#", "")
     const n = parseInt(h.length === 3 ? [...h].map((c) => c + c).join("") : h, 16)
     return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${a})`
   }
-  const hlColor = settings.readerHighlightColor
-  const hlVar = hlColor
+  const themeColor = settings.themeColor
+  const hlVar = themeColor
     ? resolvedTheme === "dark"
-      ? hexA(hlColor, 0.3)
-      : hlColor
+      ? hexA(themeColor, 0.3)
+      : themeColor
     : resolvedTheme === "dark"
       ? "rgba(253, 224, 71, 0.25)"
       : "#fef08a"

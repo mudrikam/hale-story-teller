@@ -11,7 +11,7 @@ import { ErrorDialog } from "@/components/dialogs"
 import { ModelsSection } from "@/components/ModelsSection"
 import { useLibrary } from "@/lib/store"
 import { useTheme, type Theme } from "@/lib/theme"
-import { HIGHLIGHT_MODES, HIGHLIGHT_PRESETS, PAPER_PRESETS_DARK, PAPER_PRESETS_LIGHT, READER_FONTS, VOICES } from "@/lib/story"
+import { HIGHLIGHT_MODES, PAPER_PRESETS_DARK, PAPER_PRESETS_LIGHT, READER_FONTS, THEME_COLOR_PRESETS, VOICES } from "@/lib/story"
 import { cn } from "@/lib/utils"
 
 const THEMES: { value: Theme; label: string }[] = [
@@ -299,31 +299,31 @@ export function SettingsView() {
 
                 <div className="flex items-center justify-between gap-4">
                   <div>
-                    <div className="text-sm font-medium">Karaoke highlight</div>
+                    <div className="text-sm font-medium">Theme color</div>
                     <div className="text-xs text-muted-foreground">
-                      Highlight color behind the narrated words
+                      Global accent - buttons, active states and the karaoke highlight
                     </div>
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
-                    {HIGHLIGHT_PRESETS.map((c) => (
+                    {THEME_COLOR_PRESETS.map((c) => (
                       <button
                         key={c || "default"}
                         type="button"
                         title={c ? c : "Default"}
-                        onClick={() => run(() => setSetting("readerHighlightColor", c))}
+                        onClick={() => run(() => setSetting("themeColor", c))}
                         className={cn(
                           "size-6 rounded-full border border-border",
-                          settings.readerHighlightColor === c && "ring-2 ring-primary ring-offset-2 ring-offset-background",
+                          settings.themeColor === c && "ring-2 ring-primary ring-offset-2 ring-offset-background",
                         )}
-                        style={{ background: c || "#fef08a" }}
+                        style={{ background: c || "var(--muted)" }}
                       />
                     ))}
                     <input
                       type="color"
-                      aria-label="Custom highlight color"
+                      aria-label="Custom theme color"
                       className="size-6 cursor-pointer rounded-full border border-border bg-transparent p-0"
-                      value={settings.readerHighlightColor || "#fef08a"}
-                      onChange={(e) => run(() => setSetting("readerHighlightColor", e.target.value))}
+                      value={settings.themeColor || "#7c3aed"}
+                      onChange={(e) => run(() => setSetting("themeColor", e.target.value))}
                     />
                   </div>
                 </div>

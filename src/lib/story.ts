@@ -38,7 +38,7 @@ export const DEFAULT_SETTINGS = {
   readerLineHeight: 1.9,
   readerLetterSpacing: 0,
   readerHighlight: "word",
-  readerHighlightColor: "",
+  themeColor: "",
   pageBgLight: "",
   pageBgDark: "",
 };
@@ -46,8 +46,8 @@ export const DEFAULT_SETTINGS = {
 /** Karaoke highlight granularity options. */
 export const HIGHLIGHT_MODES = ["word", "sentence"] as const;
 
-/** Karaoke highlight swatches - empty string resets to the theme default yellow. */
-export const HIGHLIGHT_PRESETS = ["", "#fef08a", "#fdba74", "#fda4af", "#a7f3d0", "#7dd3fc", "#c4b5fd", "#f5d0fe"];
+/** Global theme accent swatches - empty string resets to the shadcn default. */
+export const THEME_COLOR_PRESETS = ["", "#7c3aed", "#2563eb", "#059669", "#e11d48", "#d97706", "#ec4899"];
 
 /** Reader paper swatches per theme - empty string resets to the theme default. */
 export const PAPER_PRESETS_LIGHT = ["", "#ffffff", "#faf6ef", "#f4f1ea", "#eef2f0", "#f7f7f8"];

@@ -112,7 +112,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       readerLetterSpacing:
         Number(map.get("readerLetterSpacing") ?? DEFAULT_SETTINGS.readerLetterSpacing) || 0,
       readerHighlight: map.get("readerHighlight") ?? DEFAULT_SETTINGS.readerHighlight,
-      readerHighlightColor: map.get("readerHighlightColor") ?? DEFAULT_SETTINGS.readerHighlightColor,
+      themeColor: map.get("themeColor") ?? DEFAULT_SETTINGS.themeColor,
       pageBgLight: map.get("pageBgLight") ?? DEFAULT_SETTINGS.pageBgLight,
       pageBgDark: map.get("pageBgDark") ?? DEFAULT_SETTINGS.pageBgDark,
     };

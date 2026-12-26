@@ -81,8 +81,9 @@ export interface Settings {
   readerLineHeight: number;
   readerLetterSpacing: number;
   readerHighlight: string;
-  /** Karaoke highlight color (hex) - empty string = theme default yellow. */
-  readerHighlightColor: string;
+  /** Global theme accent color (hex) - empty string = shadcn default. Drives
+   * --primary app-wide and the karaoke highlight (translucent in dark theme). */
+  themeColor: string;
   /** Reader page paper background per theme (hex) - empty string = theme default. */
   pageBgLight: string;
   pageBgDark: string;

@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { LoaderCircle } from "lucide-react"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { TooltipProvider } from "@/components/ui/tooltip"
@@ -64,7 +64,26 @@ function Shell() {
 }
 
 export default function App() {
-  const { status, bootError } = useLibrary()
+  const { status, bootError, settings } = useLibrary()
+
+  // Global theme accent: drives --primary (buttons, active states, tabs) and
+  // --ring app-wide by inline-overriding the shadcn variables on the root.
+  useEffect(() => {
+    const root = document.documentElement
+    const c = settings.themeColor
+    if (!c) {
+      root.style.removeProperty("--primary")
+      root.style.removeProperty("--primary-foreground")
+      root.style.removeProperty("--ring")
+      return
+    }
+    const h = c.replace("#", "")
+    const n = parseInt(h.length === 3 ? [...h].map((x) => x + x).join("") : h, 16)
+    const lum = (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255
+    root.style.setProperty("--primary", c)
+    root.style.setProperty("--primary-foreground", lum > 0.6 ? "#0a0a0a" : "#ffffff")
+    root.style.setProperty("--ring", c)
+  }, [settings.themeColor])
 
   if (status === "loading") {
     return (
