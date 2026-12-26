@@ -187,14 +187,14 @@ export function AppSidebar({
       <SidebarContent>
         <SidebarGroup>
           <SidebarGroupContent>
-            <SidebarMenu>
+            <SidebarMenu className="gap-1">
               {menu.map((m) => (
                 <SidebarMenuItem key={m.label}>
                   <button
                     type="button"
                     onClick={m.go}
                     className={cn(
-                      "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-accent",
+                      "flex w-full items-center gap-2 rounded-md px-2 py-2 text-sm hover:bg-accent",
                       m.active && "bg-accent font-medium",
                     )}
                   >
@@ -206,7 +206,7 @@ export function AppSidebar({
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
-        <SidebarGroup>
+        <SidebarGroup className="mt-1">
           <SidebarGroupLabel>Books</SidebarGroupLabel>
           <Hint label="New Book">
             <SidebarGroupAction onClick={() => setNewBookOpen(true)} className="group-data-[collapsible=icon]:hidden">
@@ -215,7 +215,7 @@ export function AppSidebar({
             </SidebarGroupAction>
           </Hint>
           <SidebarGroupContent>
-            <SidebarMenu>
+            <SidebarMenu className="gap-2">
               {books.map((book) => {
                 const bookChapters = chapters
                   .filter((c) => c.book_id === book.id)
@@ -246,7 +246,7 @@ export function AppSidebar({
                         </CollapsibleTrigger>
                         <div
                           className={cn(
-                            "flex w-full min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-1 hover:bg-accent",
+                            "flex w-full min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-1.5 hover:bg-accent",
                             isCurrent && "bg-accent/60",
                           )}
                           onClick={() => onBookClick(book)}
@@ -299,7 +299,7 @@ export function AppSidebar({
                               <SidebarMenuSubItem key={chapter.id}>
                                 <div
                                   className={cn(
-                                    "flex cursor-pointer items-center gap-2 rounded-md px-2 py-0.5 hover:bg-accent",
+                                    "flex cursor-pointer items-center gap-2 rounded-md px-2 py-1 hover:bg-accent",
                                     chapterActive && "bg-accent/60",
                                   )}
                                   onClick={() => openChapter(book, chapter)}
@@ -334,7 +334,7 @@ export function AppSidebar({
                                 </div>
                                 {/* Pages of an opened chapter: persists across view changes. */}
                                 {openChapters.has(chapter.id) && (
-                                  <div className="ml-3 border-l pl-1">
+                                  <div className="ml-3 flex flex-col gap-0.5 border-l pl-1">
                                     {chapterPages.map((p, pi) => (
                                       <div
                                         key={p.id}
