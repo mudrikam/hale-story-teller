@@ -3,6 +3,7 @@ import { LayoutGrid, List, Plus } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { BookCover } from "@/components/BookCover"
 import { api, type Book } from "@/lib/api"
+import { exportBookZipFlow } from "@/lib/export"
 import { Hint, StatusDot, useContextMenu } from "@/components/inline"
 import { ConfirmDialog, ErrorDialog, NewBookDialog } from "@/components/dialogs"
 import { useLibrary } from "@/lib/store"
@@ -237,6 +238,7 @@ export function HomeView({ navigate }: { navigate: (v: View) => void }) {
                 onContextMenu={(e) =>
                   openMenu(e, [
                     { label: "Open book", onSelect: () => openBook(book) },
+                    { label: "Export as ZIP...", onSelect: () => run(() => exportBookZipFlow(book.id, book.title)) },
                     {
                       label: "Delete book",
                       danger: true,

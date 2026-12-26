@@ -28,7 +28,7 @@ pub fn data_root(state: &AppState) -> Result<PathBuf, String> {
         .ok_or_else(|| DATA_ROOT_ERR.to_string())
 }
 
-fn with_db<T>(
+pub fn with_db<T>(
     state: &AppState,
     f: impl FnOnce(&Connection) -> rusqlite::Result<T>,
 ) -> Result<T, String> {

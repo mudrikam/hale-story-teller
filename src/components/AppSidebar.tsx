@@ -20,6 +20,7 @@ import {
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { BookCover } from "@/components/BookCover"
 import { Hint, InlineRename, useContextMenu } from "@/components/inline"
+import { exportBookZipFlow, exportChapterZipFlow, exportPageZipFlow } from "@/lib/export"
 import { ConfirmDialog, ErrorDialog, NewBookDialog } from "@/components/dialogs"
 import { useLibrary } from "@/lib/store"
 import { useSidebar } from "@/components/ui/sidebar"
@@ -267,6 +268,10 @@ export function AppSidebar({
                               },
                               { label: "New chapter", onSelect: () => newChapter(book) },
                               {
+                                label: "Export as ZIP...",
+                                onSelect: () => run(() => exportBookZipFlow(book.id, book.title)),
+                              },
+                              {
                                 label: "Delete book",
                                 danger: true,
                                 onSelect: () =>
@@ -322,6 +327,10 @@ export function AppSidebar({
                                         onSelect: () => newPage(chapter),
                                       },
                                       {
+                                        label: "Export as ZIP...",
+                                        onSelect: () => run(() => exportChapterZipFlow(chapter.id, chapter.title)),
+                                      },
+                                      {
                                         label: "Delete chapter",
                                         danger: true,
                                         onSelect: () =>
@@ -356,6 +365,10 @@ export function AppSidebar({
                                             {
                                               label: "Rename page",
                                               onSelect: () => setPendingRename(p.id),
+                                            },
+                                            {
+                                              label: "Export as ZIP...",
+                                              onSelect: () => run(() => exportPageZipFlow(p.id, p.title)),
                                             },
                                             {
                                               label: "Delete page",

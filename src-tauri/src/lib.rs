@@ -1,5 +1,6 @@
 mod commands;
 mod db;
+mod export;
 mod mcp;
 mod models;
 mod tts;
@@ -94,6 +95,9 @@ pub fn run() {
             commands::list_pages,
             commands::update_page_text,
             commands::reset_page_audio,
+            export::export_page_zip,
+            export::export_chapter_zip,
+            export::export_book_zip,
             commands::update_page_title,
             commands::delete_page,
             commands::get_words,

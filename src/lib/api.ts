@@ -129,6 +129,9 @@ export const api = {
     call<string>("set_character_portrait", { characterId, srcPath }),
   getMcpInfo: () =>
     call<{ running: boolean; port: number; url: string; db_path: string; data_root: string }>("mcp_info"),
+  exportPageZip: (pageId: number, path: string) => call<string>("export_page_zip", { pageId, path }),
+  exportChapterZip: (chapterId: number, path: string) => call<string>("export_chapter_zip", { chapterId, path }),
+  exportBookZip: (bookId: number, path: string) => call<string>("export_book_zip", { bookId, path }),
   mcpStart: (port: number) => call<void>("mcp_start", { port }),
   mcpStop: () => call<void>("mcp_stop"),
   ttsStatus: () =>

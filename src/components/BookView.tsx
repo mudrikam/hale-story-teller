@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { BookCover } from "@/components/BookCover"
 import { Hint, InlineRename, useContextMenu } from "@/components/inline"
+import { exportChapterZipFlow, exportPageZipFlow } from "@/lib/export"
 import { ConfirmDialog, ErrorDialog, CharacterDialog } from "@/components/dialogs"
 import { api } from "@/lib/api"
 import { useLibrary } from "@/lib/store"
@@ -268,6 +269,10 @@ export function BookView({
                         onSelect: () => run(() => changeChapterCover(chapter.id)),
                       },
                       {
+                        label: "Export as ZIP...",
+                        onSelect: () => run(() => exportChapterZipFlow(chapter.id, chapter.title)),
+                      },
+                      {
                         label: "Delete chapter",
                         danger: true,
                         onSelect: () => setConfirm({ kind: "chapter", id: chapter.id, title: chapter.title }),
@@ -368,6 +373,10 @@ export function BookView({
                               {
                                 label: "Rename page",
                                 onSelect: () => setPendingRename(p.id),
+                              },
+                              {
+                                label: "Export as ZIP...",
+                                onSelect: () => run(() => exportPageZipFlow(p.id, p.title)),
                               },
                               {
                                 label: "Delete page",
