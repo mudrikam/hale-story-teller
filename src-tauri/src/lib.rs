@@ -16,6 +16,10 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
+            // Window title always reflects the built version (single source: tauri.conf.json).
+            if let Some(win) = app.get_webview_window("main") {
+                let _ = win.set_title(format!("Hale Story Teller v{}", app.package_info().version).as_str());
+            }
             app.manage(AppState {
                 db: Mutex::new(None),
                 data_root: Mutex::new(None),
