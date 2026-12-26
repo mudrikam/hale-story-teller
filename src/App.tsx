@@ -18,9 +18,28 @@ function Shell() {
 
   const navigate = (v: View) => setView(v)
 
+  // Sidebar open state is owned here and persisted, so it can never silently
+  // collapse across view changes (or provider remounts) - it always comes back
+  // to the state the user last had.
+  const [sidebarOpen, setSidebarOpen] = useState<boolean>(() => {
+    try {
+      return (localStorage.getItem("hst.sidebar.collapsed") ?? "0") !== "1"
+    } catch {
+      return true
+    }
+  })
+  const setSidebarOpenPersisted = (open: boolean) => {
+    setSidebarOpen(open)
+    try {
+      localStorage.setItem("hst.sidebar.collapsed", open ? "0" : "1")
+    } catch {
+      /* persistence is best-effort */
+    }
+  }
+
   return (
     <TooltipProvider>
-      <SidebarProvider>
+      <SidebarProvider open={sidebarOpen} onOpenChange={setSidebarOpenPersisted}>
         <AppSidebar view={view} navigate={navigate} />
         <SidebarInset className="flex h-svh min-h-0 flex-col overflow-hidden">
           <main className="min-h-0 flex-1 overflow-hidden">
