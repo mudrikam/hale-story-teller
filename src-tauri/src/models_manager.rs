@@ -120,7 +120,8 @@ fn disk_bytes(root: &Path, disk_paths: &[String]) -> u64 {
     disk_paths.iter().map(|rel| dir_size(&root.join(rel))).sum()
 }
 
-/// List every enabled card joined with its install state.
+/// List every enabled card joined with its install state. Fast: sizes come from
+/// model_state (persisted), never from a synchronous disk walk.
 pub fn list_cards(conn: &Connection, root: &Path) -> Result<Vec<CardRow>, String> {
     sync_state_from_disk(conn, root);
     let mut stmt = conn
@@ -130,13 +131,46 @@ pub fn list_cards(conn: &Connection, root: &Path) -> Result<Vec<CardRow>, String
         ))
         .map_err(|e| e.to_string())?;
     let rows = stmt
-        .query_map([], |r| {
-            let mut card = card_from_row(r)?;
-            card.size_bytes = disk_bytes(root, &card.disk_paths) as i64;
-            Ok(card)
-        })
+        .query_map([], card_from_row)
         .map_err(|e| e.to_string())?;
     rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
+}
+
+/// Update only the size column without touching install state.
+fn store_size(conn: &Connection, slug: &str, bytes: u64) {
+    let _ = conn.execute(
+        "INSERT INTO model_state (slug, status, size_bytes) VALUES (?1, 'not_installed', ?2)
+         ON CONFLICT(slug) DO UPDATE SET size_bytes = excluded.size_bytes",
+        rusqlite::params![slug, bytes as i64],
+    );
+}
+
+/// Measure every card's disk footprint off-thread, persist it, then tell the UI.
+pub fn refresh_sizes_async(app: AppHandle, root: PathBuf) {
+    std::thread::spawn(move || {
+        let cards: Vec<(String, Vec<String>)> = with_conn_db(&root, |conn| {
+            let mut stmt = conn
+                .prepare("SELECT slug, disk_paths FROM model_cards WHERE enabled = 1")
+                .map_err(|e| e.to_string())?;
+            let rows = stmt
+                .query_map([], |r| {
+                    Ok((r.get::<_, String>(0)?, serde_json::from_str::<Vec<String>>(&r.get::<_, String>(1)?).unwrap_or_default()))
+                })
+                .map_err(|e| e.to_string())?;
+            rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
+        })
+        .unwrap_or_default();
+        with_conn_db(&root, |conn| {
+            for (slug, paths) in &cards {
+                let bytes = disk_bytes(&root, paths);
+                store_size(conn, slug, bytes);
+                emit(&app, slug, "disk", &format!("{} bytes", bytes), 100);
+            }
+            Ok(())
+        })
+        .ok();
+        emit(&app, "sizes", "sizes", "refreshed", 100);
+    });
 }
 
 fn load_card(conn: &Connection, slug: &str) -> Result<CardRow, String> {
@@ -391,6 +425,7 @@ fn install_sync(app: &AppHandle, root: &Path, slug: &str) -> Result<(), String> 
         run_spec(app, root, conn, slug, &card.install_spec, 55, 95)?;
         set_state(conn, slug, "ready", &card.version, "");
         emit(app, slug, "done", "installed", 100);
+        refresh_sizes_async(app.clone(), root.to_path_buf());
         Ok(())
     })
 }
@@ -424,6 +459,7 @@ pub fn uninstall(app: AppHandle, root: PathBuf, slug: String) {
             emit(&app2, &slug, "error", &e, 100);
         } else {
             emit(&app2, &slug, "done", "removed", 100);
+            refresh_sizes_async(app2, root);
         }
     });
 }
@@ -449,13 +485,16 @@ pub fn reinstall(app: AppHandle, root: PathBuf, slug: String) {
 }
 
 #[tauri::command]
-pub fn model_cards_list(state: State<AppState>) -> Result<Vec<CardRow>, String> {
+pub fn model_cards_list(app: AppHandle, state: State<AppState>) -> Result<Vec<CardRow>, String> {
     let root = data_root(&state)?;
     let guard = state.db.lock().map_err(|e| e.to_string())?;
     let conn = guard
         .as_ref()
         .ok_or_else(|| crate::commands::DATA_ROOT_ERR.to_string())?;
-    list_cards(conn, &root)
+    let cards = list_cards(conn, &root)?;
+    drop(guard);
+    refresh_sizes_async(app, root);
+    Ok(cards)
 }
 
 #[tauri::command]

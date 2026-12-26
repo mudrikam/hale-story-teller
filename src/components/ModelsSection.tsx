@@ -43,8 +43,9 @@ export function ModelsSection() {
     let unlisten: (() => void) | undefined
     listen<ModelProgress>("hale-model-status", (e) => {
       const p = e.payload
+      if (p.stage === "disk") return
       setProgress((prev) => ({ ...prev, [p.slug]: p }))
-      if (p.stage === "done" || p.stage === "error") reload()
+      if (p.stage === "done" || p.stage === "error" || p.slug === "sizes") reload()
     })
       .then((u) => {
         unlisten = u
