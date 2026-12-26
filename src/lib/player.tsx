@@ -153,7 +153,19 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const play = useCallback(() => {
-    audioRef.current?.play().catch(() => {})
+    const a = audioRef.current
+    if (!a) return
+    a.play().catch(() => {
+      // play() can reject when the element is mid-seek or empty. Recover once:
+      // reload the current source, then retry; anything else surfaces as an error.
+      if (loadedPath.current) {
+        a.src = convertFileSrc(loadedPath.current)
+        a.load()
+        a.play().catch((err) => onErrorRef.current?.(err instanceof Error ? err.message : String(err)))
+      } else {
+        onErrorRef.current?.("Audio element is not loaded - reopen the page to restore playback")
+      }
+    })
   }, [])
   const pause = useCallback(() => audioRef.current?.pause(), [])
   const toggle = useCallback(() => {
@@ -250,6 +262,7 @@ export function PlayerBar({
   const [scrub, setScrub] = useState<number | null>(null)
   const nowRef = useRef(0)
   const scrubRef = useRef<number | null>(null)
+  const appliedSeek = useRef(0)
   scrubRef.current = scrub
 
   // Realtime sampling, throttled: the bar's progress needs ~4 updates/s, not 60.
@@ -374,14 +387,20 @@ export function PlayerBar({
             step={0.1}
             value={[Math.min(scrub ?? now, duration)]}
             onValueChange={([v]) => {
-              // Live scrub: audio follows the thumb while dragging (old behavior),
-              // word highlight follows via the reader's rAF sampler.
+              // Live scrub: thumb + word highlight follow the drag. The media
+              // seek is throttled to >=0.25s moves - hundreds of rapid
+              // currentTime writes pile the pipeline and kill playback.
               nowRef.current = v
               setNow(v)
               setScrub(v)
-              player.seek(v)
+              if (Math.abs(v - appliedSeek.current) >= 0.25) {
+                appliedSeek.current = v
+                player.seek(v)
+              }
             }}
             onValueCommit={([v]) => {
+              appliedSeek.current = v
+              player.seek(v)
               nowRef.current = v
               setNow(v)
               setScrub(null)
