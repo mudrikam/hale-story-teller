@@ -311,7 +311,7 @@ export function PlayerBar({
 
   return (
     <div className="flex shrink-0 items-center gap-3 border-t bg-card px-6 py-3">
-      {gen?.mode === "cta" || !page.ready ? (
+      {gen?.mode === "cta" ? (
         <>
           <Hint label="Narration needs the TTS engine - install it in Settings">
             <Button
