@@ -5,7 +5,6 @@ import { api, type ModelCard, type ModelProgress } from "@/lib/api"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { ConfirmDialog, ErrorDialog } from "@/components/dialogs"
-import { useLibrary } from "@/lib/store"
 import { cn } from "@/lib/utils"
 
 const KIND_ICONS: Record<string, typeof Cpu> = {
@@ -32,20 +31,28 @@ export function ModelsSection() {
   const [error, setError] = useState<string | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<ModelCard | null>(null)
   const [confirmOpen, setConfirmOpen] = useState(false)
-  const { refresh } = useLibrary()
+  let alive = true
 
+  // Card list only. modelReady is kept honest by the STORE's hale-model-status
+  // listener - a chained refresh() here landed AFTER unmount and collided with
+  // the next view's mount (the settings-exit hang).
   const reload = () =>
     api
       .modelCardsList()
-      .then(setCards)
-      .then(() => refresh())
-      .catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)))
+      .then((cs) => {
+        if (alive) setCards(cs)
+      })
+      .catch((err: unknown) => {
+        if (alive) setError(err instanceof Error ? err.message : String(err))
+      })
 
   useEffect(() => {
+    alive = true
     reload()
     let unlisten: (() => void) | undefined
     listen<ModelProgress>("hale-model-status", (e) => {
       const p = e.payload
+      if (!alive) return
       setProgress((prev) => ({ ...prev, [p.slug]: p }))
       if (p.stage === "done" || p.stage === "error") reload()
     })
@@ -53,7 +60,11 @@ export function ModelsSection() {
         unlisten = u
       })
       .catch(() => {})
-    return () => unlisten?.()
+    return () => {
+      alive = false
+      unlisten?.()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   const busy = (c: ModelCard) => {
