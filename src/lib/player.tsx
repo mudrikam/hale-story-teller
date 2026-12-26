@@ -474,8 +474,8 @@ export function PlayerBar({
               }}
             />
           </div>
-          {gen && (gen.mode === "generate" || gen.mode === "regenerate") && (
-            <Hint label={gen.mode === "generate" ? "Generate audio" : "Regenerate audio"}>
+          {gen && (
+            <Hint label="Regenerate audio">
               <Button
                 variant="ghost"
                 size="icon"
@@ -484,7 +484,7 @@ export function PlayerBar({
                 title={gen.hint}
                 onClick={gen.run}
               >
-                {gen.generating ? <LoaderCircle className="animate-spin" /> : gen.mode === "generate" ? <Zap /> : <RefreshCw />}
+                {gen.generating ? <LoaderCircle className="animate-spin" /> : <RefreshCw />}
               </Button>
             </Hint>
           )}
