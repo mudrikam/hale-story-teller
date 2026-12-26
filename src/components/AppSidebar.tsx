@@ -288,7 +288,7 @@ export function AppSidebar({
                         </div>
                       </div>
                       <CollapsibleContent>
-                        <SidebarMenuSub className="group-data-[collapsible=icon]:hidden">
+                        <SidebarMenuSub>
                           {bookChapters.map((chapter) => {
                             const chapterPages = pages
                               .filter((p) => p.chapter_id === chapter.id)
