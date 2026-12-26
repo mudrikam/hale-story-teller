@@ -334,7 +334,7 @@ export function AppSidebar({
                                 </div>
                                 {/* Pages of an opened chapter: persists across view changes. */}
                                 {openChapters.has(chapter.id) && (
-                                  <div className="ml-3 flex flex-col gap-0.5 border-l pl-1">
+                                  <div className="ml-3 mt-1 flex flex-col gap-0.5 border-l pl-1">
                                     {chapterPages.map((p, pi) => (
                                       <div
                                         key={p.id}
