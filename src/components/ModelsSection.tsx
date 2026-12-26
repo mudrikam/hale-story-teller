@@ -56,7 +56,12 @@ export function ModelsSection() {
     return () => unlisten?.()
   }, [])
 
-  const busy = (c: ModelCard) => c.status === "installing" || progress[c.slug]?.stage === "installing"
+  const busy = (c: ModelCard) => {
+    if (c.status === "installing") return true
+    const p = progress[c.slug]
+    // Any live install event counts - stages are step names (install-torch, ...), not "installing".
+    return !!p && p.stage !== "done" && p.stage !== "error"
+  }
 
   const act = (fn: () => Promise<unknown>) =>
     fn().catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)))
@@ -103,6 +108,9 @@ export function ModelsSection() {
                           ? "Error"
                           : "Not installed"}
                   </span>
+                  {running && prog?.detail && (
+                    <span className="truncate text-[10px] text-muted-foreground">{prog.detail}</span>
+                  )}
                   <span className="text-[10px] text-muted-foreground">v{c.version || "1.0.0"}</span>
                 </div>
                 <p className="mt-0.5 text-xs text-muted-foreground">{c.subtitle}</p>
