@@ -35,7 +35,7 @@
       "license": "Apache-2.0",
       "vram_note": "Runs on CUDA; first synthesis loads the model (~1 min once)",
       "source_url": "https://huggingface.co/hexgrad/Kokoro-82M",
-      "icon_url": "https://huggingface.co/hexgrad/Kokoro-82M/resolve/main/img/kokoro.png",
+      "icon_url": "https://cdn.jsdelivr.net/npm/@thesvg/static@latest/dist/svg/kokoro-tts/default.svg",
       "runtime_slug": "python-torch-cuda",
       "disk_paths": ["engine/hf"],
       "install_spec": [
