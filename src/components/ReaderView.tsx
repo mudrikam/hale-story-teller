@@ -54,7 +54,10 @@ export function ReaderView({
   const goNextRef = useRef<() => void>(() => {})
   const autoAdvanceRef = useRef<() => void>(() => {})
   const [words, setWords] = useState<Word[]>([])
-  const [time, setTime] = useState(0)
+  /** Imperative playback clock: updated per frame by the rAF loop; `active`
+   * state only advances when the active unit CHANGES (never per frame). */
+  const timeRef = useRef(0)
+  const [active, setActive] = useState(-1)
   const [generating, setGenerating] = useState(false)
   const [genProgress, setGenProgress] = useState("")
   /** Audio file on disk vanished (status ready but load failed) -> fall back to Generate. */
@@ -130,20 +133,35 @@ export function ReaderView({
     )
   }, [page?.id, page?.audio_path, ready])
 
-  // Smooth karaoke tracking: `timeupdate` fires only ~4x/s (short words get skipped),
-  // so while playing we sample currentTime every animation frame instead.
+  // Smooth karaoke tracking, imperative: time lives in a ref; React state only
+  // updates when the ACTIVE UNIT changes (~2-4x/s), never per frame - a per-frame
+  // setState re-rendered the whole 1000+-span reading column 60x/s.
   useEffect(() => {
     if (!player.playing) return
     let raf = 0
     const tick = () => {
       const a = player.el()
-      if (a) setTime(a.currentTime)
+      if (a) timeRef.current = a.currentTime
+      syncActiveRef.current()
       positionOverlayRef.current()
       raf = requestAnimationFrame(tick)
     }
     raf = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(raf)
   }, [player.playing, player])
+
+  // Bar seeks (also while paused) fire `seeked` on the element - resync here.
+  useEffect(() => {
+    const a = player.el()
+    if (!a) return
+    const onSeeked = () => {
+      timeRef.current = a.currentTime
+      syncActiveRef.current()
+      positionOverlayRef.current()
+    }
+    a.addEventListener("seeked", onSeeked)
+    return () => a.removeEventListener("seeked", onSeeked)
+  }, [player])
 
   const readerFontStack = READER_FONTS[settings.readerFontFamily]?.stack ?? READER_FONTS.georgia.stack
 
@@ -181,13 +199,17 @@ export function ReaderView({
       )
   }
 
-  // Load karaoke units for the current page.
+  // Load karaoke units for the current page: words + sentences in ONE pass so
+  // the heavy reading column renders ONCE per open, not once per fetch.
+  const [sentences, setSentences] = useState<SentenceUnit[]>([])
   useEffect(() => {
     if (!page || !ready) return
     let live = true
-    getWords(page.id)
-      .then((w) => {
-        if (live) setWords(w)
+    Promise.all([getWords(page.id), getSentences(page.id)])
+      .then(([w, s]) => {
+        if (!live) return
+        setWords(w)
+        setSentences(s)
       })
       .catch((err: unknown) => {
         if (live) setError(err instanceof Error ? err.message : String(err))
@@ -195,7 +217,7 @@ export function ReaderView({
     return () => {
       live = false
     }
-  }, [page, ready, getWords])
+  }, [page, ready, getWords, getSentences])
 
   // Resume: chapter-level progress applies when it points at this page.
   // GUARD: if the global player is already playing THIS file, never poke the
@@ -210,7 +232,9 @@ export function ReaderView({
       .then((progress) => {
         if (!live || !progress || progress.page_id !== page.id) return
         resumePos.current = progress.position
-        setTime(progress.position)
+        timeRef.current = progress.position
+        syncActiveRef.current()
+        positionOverlayRef.current()
         const a = player.el()
         if (!a) return
         const samePlaying = loadedPathRef.current === audioPath && player.playing
@@ -260,19 +284,7 @@ export function ReaderView({
   // Highlight granularity: the engine returns REAL per-word timestamps plus
   // pre-grouped sentence units (computed server-side from the same timings).
   // Word mode maps words directly; sentence mode maps the engine's sentence units.
-  const [sentences, setSentences] = useState<SentenceUnit[]>([])
-  useEffect(() => {
-    if (!page || !ready) return
-    let live = true
-    getSentences(page.id)
-      .then((s) => {
-        if (live) setSentences(s)
-      })
-      .catch(() => {})
-    return () => {
-      live = false
-    }
-  }, [page, ready, getSentences])
+  // (words + sentences load together in the combined effect above)
 
   const displayUnits = useMemo(() => {
     if (!page) return []
@@ -309,8 +321,6 @@ export function ReaderView({
     return out
   }, [page, words, sentences, settings.readerHighlight])
 
-  const active = useMemo(() => activeUnit(displayUnits, time), [displayUnits, time])
-
   // Sliding highlight (word mode): one overlay element glides behind the active
   // word, sized to its measured rect - never blinking off between words.
   const overlayRef = useRef<HTMLDivElement | null>(null)
@@ -328,6 +338,18 @@ export function ReaderView({
   }, [settings.readerHighlight])
   const positionOverlayRef = useRef(positionOverlay)
   positionOverlayRef.current = positionOverlay
+
+  // Advance the active unit ONLY when it changes: React re-renders ~2-4x/s
+  // (per word/sentence) instead of 60x/s; the overlay glides imperatively.
+  const syncActive = useCallback(() => {
+    const idx = activeUnit(displayUnits, timeRef.current)
+    if (idx !== activeRef.current) {
+      activeRef.current = idx
+      setActive(idx)
+    }
+  }, [displayUnits])
+  const syncActiveRef = useRef(syncActive)
+  syncActiveRef.current = syncActive
 
   // Reposition on seek / page change / mode change; the rAF loop covers playback.
   useEffect(() => {
@@ -363,6 +385,9 @@ export function ReaderView({
   }, [page, book, chapter, ready, audioMissing, player])
 
   // Publish the generate controls: CTA (no engine), Generate (draft), Regenerate (ready).
+  // Deduped: unchanged publications must not churn the provider ctx per keystroke.
+  const lastGenPub = useRef("")
+  const generateRef = useRef<(autoPlay?: boolean) => Promise<void>>(async () => {})
   useEffect(() => {
     if (!page || !book) return
     const hasText = (ready ? page.text : draft).trim().length > 0
@@ -371,6 +396,9 @@ export function ReaderView({
       : ready && !audioMissing
         ? "regenerate"
         : "generate"
+    const key = `${mode}|${generating}|${genProgress}|${mode === "generate" && !hasText}`
+    if (key === lastGenPub.current) return
+    lastGenPub.current = key
     if (mode === "cta") {
       player.setGen({ generating: false, progress: "", modelReady, mode, run: () => {} })
       return
@@ -383,7 +411,9 @@ export function ReaderView({
       disabled: mode === "generate" && !hasText,
       hint: mode === "generate" && !hasText ? "Write some text first to narrate this page" : undefined,
       run: () => {
-        generate(mode === "generate").catch((err: unknown) =>
+        // Read the LATEST generate through a ref - the dedupe above can skip
+        // re-publishing, so a stale closure must never synthesize old text.
+        generateRef.current(mode === "generate").catch((err: unknown) =>
           setError(err instanceof Error ? err.message : String(err)),
         )
       },
@@ -477,6 +507,7 @@ export function ReaderView({
   autoAdvanceRef.current = autoAdvance
 
   const generate = async (autoPlay = true) => {
+    generateRef.current = generate
     if (!book || !chapter || !page || !dataRoot) return
     const text = !ready && draftDirty.current ? draft : page.text
     // Regenerate keeps the listening position on the fresh file (no auto-play):
