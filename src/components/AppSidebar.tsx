@@ -181,7 +181,6 @@ export function AppSidebar({
   const menu = [
     { label: "Home", icon: Home, active: view.name === "home", go: () => navigate({ name: "home" }) },
     { label: "Search", icon: Search, active: view.name === "search", go: () => navigate({ name: "search" }) },
-    { label: "Settings", icon: Settings, active: view.name === "settings", go: () => navigate({ name: "settings" }) },
   ]
 
   return (
@@ -465,6 +464,18 @@ export function AppSidebar({
         >
           {theme === "dark" ? <Sun className="size-4 shrink-0 text-muted-foreground" /> : <Moon className="size-4 shrink-0 text-muted-foreground" />}
           <span className={cn(collapsed && "hidden")}>{theme === "dark" ? "Light mode" : "Dark mode"}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => navigate({ name: "settings" })}
+          className={cn(
+            "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-accent",
+            collapsed && "justify-center",
+            view.name === "settings" && "bg-accent font-medium",
+          )}
+        >
+          <Settings className="size-4 shrink-0 text-muted-foreground" />
+          <span className={cn(collapsed && "hidden")}>Settings</span>
         </button>
         <div className={cn("px-2 text-[10px] tabular-nums text-muted-foreground/70", collapsed && "hidden")}>
           Hale Story Teller{appVersion ? ` v${appVersion}` : ""}
