@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react"
-import { Copy, FolderOpen, Image as ImageIcon, RotateCcw } from "lucide-react"
+import { Copy, Cpu, FolderOpen, Image as ImageIcon, Plus, RotateCcw, Trash2 } from "lucide-react"
 import { openPath } from "@tauri-apps/plugin-opener"
 import { open } from "@tauri-apps/plugin-dialog"
 import { convertFileSrc } from "@tauri-apps/api/core"
-import { api } from "@/lib/api"
+import { api, type AppConfig } from "@/lib/api"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Slider } from "@/components/ui/slider"
@@ -33,9 +33,11 @@ const TABS = [
 type TabId = (typeof TABS)[number]["id"]
 
 export function SettingsView() {
-  const { settings, setSetting, dataRoot, refresh } = useLibrary()
+  const { settings, setSetting, dataRoot, engineRoot, switchLibrary, refresh } = useLibrary()
   const { theme, setTheme, resolvedTheme } = useTheme()
   const [error, setError] = useState<string | null>(null)
+  const [libs, setLibs] = useState<AppConfig | null>(null)
+  const [engineRootInfo, setEngineRootInfo] = useState<string | null>(null)
   const [mcpInfo, setMcpInfo] = useState<{
     running: boolean
     port: number
@@ -52,6 +54,7 @@ export function SettingsView() {
       .getMcpInfo()
       .then(setMcpInfo)
       .catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)))
+    api.getAppConfig().then(setLibs).catch(() => {})
   }, [refresh])
 
   const run = (fn: () => Promise<unknown>) => {
@@ -631,27 +634,170 @@ export function SettingsView() {
           )}
 
           {tab === "data" && (
-            <Card>
-              <CardContent className="space-y-4">
-                <div className="flex items-center justify-between gap-4">
-                  <div className="min-w-0">
-                    <div className="text-sm font-medium">Data folder</div>
-                    <div className="truncate text-xs text-muted-foreground">
-                      {dataRoot ?? "Not configured"}
+            <>
+              <Card>
+                <CardContent className="space-y-4">
+                  <div className="flex items-center justify-between gap-4">
+                    <div className="min-w-0">
+                      <div className="text-sm font-medium">Engine folder</div>
+                      <div className="truncate text-xs text-muted-foreground">
+                        {engineRootInfo ?? engineRoot ?? "Not configured"}
+                      </div>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="rounded-full"
+                        onClick={() =>
+                          run(async () => {
+                            const picked = await open({
+                              directory: true,
+                              multiple: false,
+                              title: "Choose engine folder",
+                            })
+                            if (typeof picked === "string") {
+                              await api.setEngineRoot(picked)
+                              setEngineRootInfo(picked)
+                            }
+                          })
+                        }
+                      >
+                        <Cpu /> Change
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="shrink-0 rounded-full"
+                        disabled={!engineRoot}
+                        onClick={() => run(() => openPath(engineRoot as string))}
+                      >
+                        <FolderOpen /> Open
+                      </Button>
                     </div>
                   </div>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="shrink-0 rounded-full"
-                    disabled={!dataRoot}
-                    onClick={() => run(() => openPath(dataRoot as string))}
-                  >
-                    <FolderOpen /> Open data folder
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardContent className="space-y-4">
+                  <div className="flex items-center justify-between gap-4">
+                    <div className="text-sm font-medium">Libraries</div>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="rounded-full"
+                      onClick={() =>
+                        run(async () => {
+                          const picked = await open({
+                            directory: true,
+                            multiple: false,
+                            title: "Choose library folder (new or existing)",
+                          })
+                          if (typeof picked === "string") {
+                            await api.addLibrary(picked)
+                            setLibs(await api.getAppConfig())
+                          }
+                        })
+                      }
+                    >
+                      <Plus /> Add library
+                    </Button>
+                  </div>
+                  {(libs?.libraries ?? []).map((lib: AppConfig["libraries"][number]) => {
+                    const active =
+                      lib.id === libs?.activeLibraryId || lib.path === dataRoot
+                    return (
+                      <div
+                        key={lib.id}
+                        className="flex items-center justify-between gap-4 rounded-lg border p-3"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className="truncate text-sm font-medium">{lib.name}</span>
+                            {active && (
+                              <span className="rounded-full border border-transparent bg-primary px-2 py-0.5 text-[10px] uppercase tracking-wide text-primary-foreground">
+                                Active
+                              </span>
+                            )}
+                          </div>
+                          <div className="truncate text-xs text-muted-foreground">{lib.path}</div>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-2">
+                          {!active && (
+                            <>
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                className="rounded-full"
+                                onClick={() =>
+                                  run(async () => {
+                                    await switchLibrary(lib.id)
+                                    setLibs(await api.getAppConfig())
+                                  })
+                                }
+                              >
+                                Open
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="rounded-full text-muted-foreground"
+                                title="Remove from list (files are NOT deleted)"
+                                onClick={() =>
+                                  run(async () => {
+                                    await api.removeLibrary(lib.id)
+                                    setLibs(await api.getAppConfig())
+                                  })
+                                }
+                              >
+                                <Trash2 />
+                              </Button>
+                            </>
+                          )}
+                          {active && (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="rounded-full"
+                              onClick={() => run(() => openPath(lib.path))}
+                            >
+                              <FolderOpen /> Open
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+                    )
+                  })}
+                  <p className="text-xs text-muted-foreground">
+                    Removing a library from this list never deletes its files - add the folder back
+                    any time to load it again.
+                  </p>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardContent className="space-y-4">
+                  <div className="flex items-center justify-between gap-4">
+                    <div className="min-w-0">
+                      <div className="text-sm font-medium">Active data folder</div>
+                      <div className="truncate text-xs text-muted-foreground">
+                        {dataRoot ?? "Not configured"}
+                      </div>
+                    </div>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="shrink-0 rounded-full"
+                      disabled={!dataRoot}
+                      onClick={() => run(() => openPath(dataRoot as string))}
+                    >
+                      <FolderOpen /> Open data folder
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+            </>
           )}
 
           {tab === "integrations" && (

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react"
-import { CheckCircle2, FolderOpen, PackageCheck } from "lucide-react"
+import { CheckCircle2, Cpu, FolderOpen, PackageCheck } from "lucide-react"
 import { listen } from "@tauri-apps/api/event"
 import { open } from "@tauri-apps/plugin-dialog"
 import { Button } from "@/components/ui/button"
@@ -23,11 +23,11 @@ const STAGE_LABEL: Record<string, string> = {
 }
 
 export function SetupWizard({ bootError }: { bootError: string | null }) {
-  const { completeSetup, modelReady, dataRoot } = useLibrary()
+  const { completeSetup, modelReady, dataRoot, engineRoot } = useLibrary()
   const [provision, setProvision] = useState<TtsProvisionEvent | null>(null)
-  const [working, setWorking] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [root, setRoot] = useState<string | null>(null)
+  const [engine, setEngine] = useState<string | null>(engineRoot)
+  const [root, setRoot] = useState<string | null>(dataRoot)
 
   useEffect(() => {
     let unlisten: (() => void) | null = null
@@ -41,17 +41,22 @@ export function SetupWizard({ bootError }: { bootError: string | null }) {
     }
   }, [])
 
+  const enginePath = engine ?? engineRoot
+  const dataPath = root ?? dataRoot
+  const foldersReady = !!enginePath && !!dataPath
+
   // When the engine finishes installing, boot the library.
   useEffect(() => {
     if (!provision || provision.stage !== "done") return
     ;(async () => {
+      if (!foldersReady) return
       try {
-        await completeSetup(root ?? dataRoot ?? (await api.getDataRoot()))
+        await completeSetup(enginePath as string, dataPath as string)
       } catch (err) {
         setError(err instanceof Error ? err.message : String(err))
       }
     })()
-  }, [provision, root, dataRoot, completeSetup])
+  }, [provision, foldersReady, enginePath, dataPath, completeSetup])
 
   const startInstall = () => {
     setError(null)
@@ -62,23 +67,24 @@ export function SetupWizard({ bootError }: { bootError: string | null }) {
 
   const skipInstall = () => {
     setError(null)
-    completeSetup(root ?? dataRoot ?? "")
+    if (!foldersReady) {
+      setError("Choose both folders first.")
+      return
+    }
+    completeSetup(enginePath as string, dataPath as string)
       .catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)))
   }
 
-  const pickFolder = async () => {
+  const pickFolder = async (kind: "engine" | "data") => {
     setError(null)
-    const picked = await open({ directory: true, multiple: false, title: "Choose data folder" })
+    const picked = await open({
+      directory: true,
+      multiple: false,
+      title: kind === "engine" ? "Choose engine folder" : "Choose data folder",
+    })
     if (!picked) return
-    try {
-      setWorking(true)
-      await api.initDataRoot(picked)
-      setRoot(picked)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
-    } finally {
-      setWorking(false)
-    }
+    if (kind === "engine") setEngine(picked)
+    else setRoot(picked)
   }
 
   return (
@@ -86,39 +92,71 @@ export function SetupWizard({ bootError }: { bootError: string | null }) {
       <Card className="w-full max-w-md">
         <CardHeader>
           <CardTitle className="text-lg">Welcome to Hale Story Teller</CardTitle>
-          <CardDescription>Two one-time steps and your library is ready.</CardDescription>
+          <CardDescription>Choose two folders and your library is ready.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-5">
           <div className="flex items-start gap-3">
             <span
               className={
-                root || dataRoot
-                  ? "mt-0.5 text-green-600 dark:text-green-400"
-                  : "mt-0.5 text-muted-foreground"
+                enginePath ? "mt-0.5 text-green-600 dark:text-green-400" : "mt-0.5 text-muted-foreground"
               }
             >
-              {root || dataRoot ? <CheckCircle2 className="size-5" /> : <FolderOpen className="size-5" />}
+              {enginePath ? <CheckCircle2 className="size-5" /> : <Cpu className="size-5" />}
             </span>
             <div className="min-w-0 flex-1">
-              <div className="text-sm font-medium">Choose your data folder</div>
+              <div className="text-sm font-medium">1. Engine folder</div>
               <div className="mb-2 text-xs text-muted-foreground">
-                Books, audio and the engine cache all live here. Nothing is written anywhere else.
+                Where the TTS engine (Python + models) is installed. Survives library switches and app
+                reinstalls - data is never written into your libraries from here.
               </div>
-              {(root || dataRoot) && (
-                <div className="mb-2 truncate text-xs text-muted-foreground">{root ?? dataRoot}</div>
+              {enginePath && (
+                <div className="mb-2 truncate text-xs text-muted-foreground">{enginePath}</div>
               )}
               <Button
                 variant="outline"
                 size="sm"
                 className="rounded-full"
-                disabled={working}
+                disabled={!foldersReady}
                 onClick={() => {
-                  pickFolder().catch((err: unknown) =>
+                  pickFolder("engine").catch((err: unknown) =>
                     setError(err instanceof Error ? err.message : String(err)),
                   )
                 }}
               >
-                <FolderOpen /> {root || dataRoot ? "Change folder" : "Choose folder"}
+                <FolderOpen /> {enginePath ? "Change folder" : "Choose folder"}
+              </Button>
+            </div>
+          </div>
+
+          <div className="flex items-start gap-3">
+            <span
+              className={
+                dataPath ? "mt-0.5 text-green-600 dark:text-green-400" : "mt-0.5 text-muted-foreground"
+              }
+            >
+              {dataPath ? <CheckCircle2 className="size-5" /> : <FolderOpen className="size-5" />}
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="text-sm font-medium">2. Data folder</div>
+              <div className="mb-2 text-xs text-muted-foreground">
+                Where this library lives: books, audio and covers. Pick a new folder or an existing
+                library folder - it is loaded as-is, nothing is deleted.
+              </div>
+              {dataPath && (
+                <div className="mb-2 truncate text-xs text-muted-foreground">{dataPath}</div>
+              )}
+              <Button
+                variant="outline"
+                size="sm"
+                className="rounded-full"
+                disabled={!foldersReady}
+                onClick={() => {
+                  pickFolder("data").catch((err: unknown) =>
+                    setError(err instanceof Error ? err.message : String(err)),
+                  )
+                }}
+              >
+                <FolderOpen /> {dataPath ? "Change folder" : "Choose folder"}
               </Button>
             </div>
           </div>
@@ -134,10 +172,10 @@ export function SetupWizard({ bootError }: { bootError: string | null }) {
               {modelReady ? <CheckCircle2 className="size-5" /> : <PackageCheck className="size-5" />}
             </span>
             <div className="min-w-0 flex-1">
-              <div className="text-sm font-medium">Install the TTS engine</div>
+              <div className="text-sm font-medium">3. Install the TTS engine</div>
               <div className="mb-2 text-xs text-muted-foreground">
-                The Python Kokoro engine, installed into your data folder. Large download (~3 GB),
-                one time. Runs fully offline afterwards.
+                The Python Kokoro engine into your engine folder. Large download (~3 GB), one time.
+                Runs fully offline afterwards.
               </div>
               {modelReady ? (
                 <div className="text-xs font-medium text-green-600 dark:text-green-400">
@@ -148,7 +186,7 @@ export function SetupWizard({ bootError }: { bootError: string | null }) {
                   <Button
                     size="sm"
                     className="rounded-full"
-                    disabled={working || !(root || dataRoot)}
+                    disabled={!foldersReady}
                     onClick={startInstall}
                   >
                     <PackageCheck /> Install TTS engine
@@ -157,7 +195,7 @@ export function SetupWizard({ bootError }: { bootError: string | null }) {
                     variant="outline"
                     size="sm"
                     className="rounded-full"
-                    disabled={working || !(root || dataRoot)}
+                    disabled={!foldersReady}
                     onClick={skipInstall}
                   >
                     Skip for now

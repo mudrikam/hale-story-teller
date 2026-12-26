@@ -28,12 +28,14 @@ interface LibraryContextValue {
   bootError: string | null;
   modelReady: boolean;
   dataRoot: string | null;
+  engineRoot: string | null;
   books: Book[];
   chapters: Chapter[];
   pages: Page[];
   settings: Settings;
   refresh: () => Promise<void>;
-  completeSetup: (dataRoot: string) => Promise<void>;
+  completeSetup: (engineRoot: string, dataRoot: string) => Promise<void>;
+  switchLibrary: (id: string) => Promise<void>;
   createBook: (title: string, author: string) => Promise<Book>;
   deleteBook: (id: number) => Promise<void>;
   addChapter: (bookId: number, title: string) => Promise<Chapter>;
@@ -78,6 +80,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   const [bootError, setBootError] = useState<string | null>(null);
   const [modelReady, setModelReady] = useState(false);
   const [dataRoot, setDataRoot] = useState<string | null>(null);
+  const [engineRoot, setEngineRoot] = useState<string | null>(null);
   const [books, setBooks] = useState<Book[]>([]);
   const [chapters, setChapters] = useState<Chapter[]>([]);
   const [pages, setPages] = useState<Page[]>([]);
@@ -131,11 +134,27 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   const boot = useCallback(async () => {
     setStatus("loading");
     try {
-      const root = await api.getDataRoot();
+      const config = await api.getAppConfig();
+      // Both folders are user-defined: the wizard runs until BOTH are set.
+      if (!config.engineRoot || !config.dataRoot) {
+        if (!mounted.current) return;
+        setEngineRoot(config.engineRoot);
+        setDataRoot(config.dataRoot);
+        setBootError(
+          !config.engineRoot && !config.dataRoot
+            ? "No engine or data folder configured yet."
+            : !config.engineRoot
+              ? "No engine folder configured yet."
+              : "No data folder configured yet.",
+        );
+        setStatus("unconfigured");
+        return;
+      }
       const status = await api.ttsStatus();
       const ready = status.ready;
       if (!mounted.current) return;
-      setDataRoot(root);
+      setDataRoot(config.dataRoot);
+      setEngineRoot(config.engineRoot);
       setModelReady(ready);
       await Promise.all([reload(), loadSettings()]);
       setStatus("ready");
@@ -178,13 +197,12 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   }, [boot, reload]);
 
   const completeSetup = useCallback(
-    async (root: string) => {
-      setDataRoot(root);
-      setModelReady((await api.ttsStatus()).ready);
-      await Promise.all([reload(), loadSettings()]);
-      setStatus("ready");
+    async (engineRoot: string, dataRoot: string) => {
+      await api.completeSetup(engineRoot, dataRoot);
+      // Re-boot through the same path as app startup: config, DB, engine status.
+      await boot();
     },
-    [loadSettings, reload],
+    [boot],
   );
 
   const refresh = useCallback(async () => {
@@ -303,6 +321,19 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     [loadSettings],
   );
 
+  // Switch the active library: Rust rebinds DB+MCP, the store re-boots so every
+  // view reloads from the newly active folder.
+  const switchLibrary = useCallback(
+    async (id: string) => {
+      await api.switchLibrary(id);
+      // words/sentences caches belong to the OLD library - drop them.
+      wordsCache.clear();
+      sentencesCache.clear();
+      await boot();
+    },
+    [boot],
+  );
+
   const getWords = useCallback(async (pageId: number) => {
     const cached = wordsCache.get(pageId);
     if (cached) return cached;
@@ -329,12 +360,14 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
           bootError,
           modelReady,
           dataRoot,
+          engineRoot,
           books,
           chapters,
           pages,
           settings,
           refresh,
           completeSetup,
+          switchLibrary,
           createBook,
           deleteBook,
           addChapter,
@@ -358,12 +391,14 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
           bootError,
           modelReady,
           dataRoot,
+          engineRoot,
           books,
           chapters,
           pages,
           settings,
           refresh,
           completeSetup,
+          switchLibrary,
           createBook,
           deleteBook,
           addChapter,

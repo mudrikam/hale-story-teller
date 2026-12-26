@@ -73,6 +73,20 @@ export interface SearchHit {
   snippet: string;
 }
 
+export interface LibraryEntry {
+  id: string;
+  name: string;
+  path: string;
+  last_opened_at: number;
+}
+
+export interface AppConfig {
+  engineRoot: string | null;
+  libraries: LibraryEntry[];
+  activeLibraryId: string | null;
+  dataRoot: string | null;
+}
+
 export interface Settings {
   voice: string;
   speed: number;
@@ -131,7 +145,13 @@ function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
 }
 
 export const api = {
-  initDataRoot: (path: string) => call<void>("init_data_root", { path }),
+  completeSetup: (engineRoot: string, dataRoot: string) =>
+    call<void>("complete_setup", { engineRoot, dataRoot }),
+  getAppConfig: () => call<AppConfig>("get_app_config"),
+  setEngineRoot: (path: string) => call<void>("set_engine_root", { path }),
+  addLibrary: (path: string) => call<string>("add_library", { path }),
+  switchLibrary: (id: string) => call<void>("switch_library", { id }),
+  removeLibrary: (id: string) => call<void>("remove_library", { id }),
   getDataRoot: () => call<string>("get_data_root"),
   createBook: (title: string, author: string) => call<number>("create_book", { title, author }),
   listBooks: () => call<Book[]>("list_books"),
