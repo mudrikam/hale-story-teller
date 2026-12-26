@@ -787,7 +787,7 @@ export function ReaderView({
               className="pointer-events-none absolute inset-0 z-10"
               style={{
                 backgroundImage: PAPER_GRAIN_URI,
-                opacity: (settings.pageGrain / 100) * 0.18,
+                opacity: (settings.pageGrain / 100) * 0.55,
                 mixBlendMode: "multiply",
               }}
             />
@@ -860,7 +860,7 @@ export function ReaderView({
               className="pointer-events-none absolute inset-0 z-10"
               style={{
                 backgroundImage: PAPER_GRAIN_URI,
-                opacity: (settings.pageGrain / 100) * 0.18,
+                opacity: (settings.pageGrain / 100) * 0.55,
                 mixBlendMode: "multiply",
               }}
             />

@@ -579,7 +579,7 @@ export function SettingsView() {
                         className="pointer-events-none absolute inset-0"
                         style={{
                           backgroundImage: PAPER_GRAIN_URI,
-                          opacity: (settings.pageGrain / 100) * 0.18,
+                          opacity: (settings.pageGrain / 100) * 0.55,
                           mixBlendMode: "multiply",
                         }}
                       />
