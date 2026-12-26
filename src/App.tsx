@@ -60,7 +60,7 @@ function Shell() {
 }
 
 export default function App() {
-  const { status, bootError, modelReady } = useLibrary()
+  const { status, bootError } = useLibrary()
 
   if (status === "loading") {
     return (
@@ -69,7 +69,8 @@ export default function App() {
       </div>
     )
   }
-  if (status !== "ready" || !modelReady) {
+  // The library is usable without the TTS engine - the wizard only gates the data folder.
+  if (status !== "ready") {
     return <SetupWizard bootError={bootError} />
   }
   return <Shell />

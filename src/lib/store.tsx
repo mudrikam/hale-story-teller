@@ -165,6 +165,9 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
 
   const refresh = useCallback(async () => {
     await Promise.all([reload(), loadSettings()]);
+    // Engine installs can complete while the app is open - keep modelReady honest.
+    const s = await api.ttsStatus();
+    if (mounted.current) setModelReady(s.ready);
   }, [loadSettings, reload]);
 
   const createBook = useCallback(

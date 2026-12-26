@@ -33,6 +33,7 @@ export function ReaderView({
     pages,
     settings,
     dataRoot,
+    modelReady,
     addPage,
     updatePageText,
     updatePageTitle,
@@ -864,18 +865,30 @@ export function ReaderView({
           </>
         ) : (
           <>
-            <Button
-              size="lg"
-              className="h-10 gap-2 rounded-full px-6"
-              disabled={generating}
-              onClick={() => {
-                generate().catch((err: unknown) =>
-                  setError(err instanceof Error ? err.message : String(err)),
-                )
-              }}
-            >
-              {generating ? <LoaderCircle className="animate-spin" /> : <Zap />} Generate
-            </Button>
+            {!modelReady ? (
+              <Hint label="Narration needs the TTS engine - install it in Settings">
+                <Button
+                  size="lg"
+                  className="h-10 gap-2 rounded-full px-6"
+                  onClick={() => navigate({ name: "settings" })}
+                >
+                  <Zap /> Set up TTS engine
+                </Button>
+              </Hint>
+            ) : (
+              <Button
+                size="lg"
+                className="h-10 gap-2 rounded-full px-6"
+                disabled={generating}
+                onClick={() => {
+                  generate().catch((err: unknown) =>
+                    setError(err instanceof Error ? err.message : String(err)),
+                  )
+                }}
+              >
+                {generating ? <LoaderCircle className="animate-spin" /> : <Zap />} Generate
+              </Button>
+            )}
             {generating && genProgress && (
               <span className="truncate text-xs text-muted-foreground">{genProgress}</span>
             )}

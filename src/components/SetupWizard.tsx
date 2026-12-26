@@ -41,26 +41,6 @@ export function SetupWizard({ bootError }: { bootError: string | null }) {
     }
   }, [])
 
-  // Engine auto-install: the moment a data folder exists and the engine is missing,
-  // provisioning starts (this is the "one click" step - no manual download UI).
-  useEffect(() => {
-    if (!(root || dataRoot) || modelReady) return
-    let cancelled = false
-    ;(async () => {
-      try {
-        const status = await api.ttsStatus()
-        if (cancelled || status.ready || status.provisioning) return
-        setWorking(true)
-        await api.ttsProvision()
-      } catch (err) {
-        if (!cancelled) setError(err instanceof Error ? err.message : String(err))
-      }
-    })()
-    return () => {
-      cancelled = true
-    }
-  }, [root, dataRoot, modelReady])
-
   // When the engine finishes installing, boot the library.
   useEffect(() => {
     if (!provision || provision.stage !== "done") return
@@ -72,6 +52,19 @@ export function SetupWizard({ bootError }: { bootError: string | null }) {
       }
     })()
   }, [provision, root, dataRoot, completeSetup])
+
+  const startInstall = () => {
+    setError(null)
+    api
+      .ttsProvision()
+      .catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)))
+  }
+
+  const skipInstall = () => {
+    setError(null)
+    completeSetup(root ?? dataRoot ?? "")
+      .catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)))
+  }
 
   const pickFolder = async () => {
     setError(null)
@@ -151,8 +144,24 @@ export function SetupWizard({ bootError }: { bootError: string | null }) {
                   Engine is ready.
                 </div>
               ) : (
-                <div className="text-xs text-muted-foreground">
-                  Waiting for the data folder.
+                <div className="flex items-center gap-2">
+                  <Button
+                    size="sm"
+                    className="rounded-full"
+                    disabled={working || !(root || dataRoot)}
+                    onClick={startInstall}
+                  >
+                    <PackageCheck /> Install TTS engine
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="rounded-full"
+                    disabled={working || !(root || dataRoot)}
+                    onClick={skipInstall}
+                  >
+                    Skip for now
+                  </Button>
                 </div>
               )}
               {provision && !modelReady && (

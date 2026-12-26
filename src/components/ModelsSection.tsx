@@ -5,6 +5,7 @@ import { api, type ModelCard, type ModelProgress } from "@/lib/api"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { ConfirmDialog, ErrorDialog } from "@/components/dialogs"
+import { useLibrary } from "@/lib/store"
 import { cn } from "@/lib/utils"
 
 const KIND_ICONS: Record<string, typeof Cpu> = {
@@ -31,11 +32,13 @@ export function ModelsSection() {
   const [error, setError] = useState<string | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<ModelCard | null>(null)
   const [confirmOpen, setConfirmOpen] = useState(false)
+  const { refresh } = useLibrary()
 
   const reload = () =>
     api
       .modelCardsList()
       .then(setCards)
+      .then(() => refresh())
       .catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)))
 
   useEffect(() => {
