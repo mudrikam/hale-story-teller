@@ -468,10 +468,6 @@ export function SettingsView() {
 
           {tab === "data" && (
             <Card>
-              <CardHeader>
-                <CardTitle>Data</CardTitle>
-                <CardDescription>Where your library, audio and the TTS model live.</CardDescription>
-              </CardHeader>
               <CardContent className="space-y-4">
                 <div className="flex items-center justify-between gap-4">
                   <div className="min-w-0">
@@ -504,13 +500,6 @@ export function SettingsView() {
 
           {tab === "integrations" && (
             <Card>
-              <CardHeader>
-                <CardTitle>MCP Server</CardTitle>
-                <CardDescription>
-                  Runs inside the app while it is open. Any MCP client (Hermes, Claude, etc.) connects
-                  to the URL below and gets full read/write access to this library.
-                </CardDescription>
-              </CardHeader>
               <CardContent className="space-y-4">
                 <div className="flex items-center justify-between gap-4">
                   <div className="min-w-0">
