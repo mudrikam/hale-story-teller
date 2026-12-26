@@ -6,6 +6,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -234,29 +235,45 @@ export function PlayerBar({
   const player = usePlayer()
   const { books, chapters, pages } = useLibrary()
   const [now, setNow] = useState(0)
+  const [scrub, setScrub] = useState<number | null>(null)
+  const nowRef = useRef(0)
+  const scrubRef = useRef<number | null>(null)
+  scrubRef.current = scrub
 
-  // 4 Hz sampling is plenty for the progress strip (keeps re-renders local).
+  // Realtime sampling: rAF while playing, one clean sample on mount/seek. The
+  // sampler skips setState when the value barely moved (idle = no re-renders).
   useEffect(() => {
-    if (!player.playing) return
-    const iv = setInterval(() => setNow(player.el()?.currentTime ?? 0), 250)
-    return () => clearInterval(iv)
-  }, [player.playing, player])
+    let raf = 0
+    const tick = () => {
+      const t = player.el()?.currentTime ?? 0
+      if (scrubRef.current == null && Math.abs(t - nowRef.current) > 0.01) {
+        nowRef.current = t
+        setNow(t)
+      }
+      raf = requestAnimationFrame(tick)
+    }
+    raf = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(raf)
+  }, [player])
 
   const page = player.page
+  const book = books.find((b) => b.id === page?.bookId)
+  // Flat page list for prev/next: memoized, never rebuilt per frame.
+  const flat = useMemo(() => {
+    if (!book) return []
+    return chapters
+      .filter((c) => c.book_id === book.id)
+      .sort((a, b) => a.idx - b.idx)
+      .flatMap((c) =>
+        pages
+          .filter((p) => p.chapter_id === c.id)
+          .sort((a, b) => a.idx - b.idx)
+          .map((p) => ({ chapterId: c.id, pageId: p.id })),
+      )
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [book?.id, chapters, pages])
   if (!page) return null
-  const book = books.find((b) => b.id === page.bookId)
-  const flat = book
-    ? chapters
-        .filter((c) => c.book_id === book.id)
-        .sort((a, b) => a.idx - b.idx)
-        .flatMap((c) =>
-          pages
-            .filter((p) => p.chapter_id === c.id)
-            .sort((a, b) => a.idx - b.idx)
-            .map((p) => ({ chapterId: c.id, pageId: p.id })),
-        )
-    : []
-  const idx = flat.findIndex((f) => f.pageId === page.pageId)
+  const idx = flat.findIndex((f: { chapterId: number; pageId: number }) => f.pageId === page.pageId)
   const prev = idx > 0 ? flat[idx - 1] : null
   const next = idx >= 0 && idx < flat.length - 1 ? flat[idx + 1] : null
   const duration = player.duration
@@ -338,8 +355,14 @@ export function PlayerBar({
             min={0}
             max={Math.max(duration, 0.1)}
             step={0.1}
-            value={[Math.min(now, duration)]}
-            onValueChange={([v]) => player.seek(v)}
+            value={[Math.min(scrub ?? now, duration)]}
+            onValueChange={([v]) => setScrub(v)}
+            onValueCommit={([v]) => {
+              player.seek(v)
+              nowRef.current = v
+              setNow(v)
+              setScrub(null)
+            }}
           />
           <span className="min-w-20 shrink-0 text-center text-xs tabular-nums text-muted-foreground">
             {Math.floor(now / 60)}:{String(Math.floor(now % 60)).padStart(2, "0")} /{" "}
