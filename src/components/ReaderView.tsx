@@ -1,10 +1,9 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { ChevronLeft, ChevronRight, ClipboardPaste, Copy, LoaderCircle, Pause, Play, Plus, RefreshCw, SkipBack, Tag, Trash2, Volume2, VolumeX, Zap } from "lucide-react"
+import { ChevronLeft, ChevronRight, ClipboardPaste, Copy, Plus, Tag, Trash2 } from "lucide-react"
 import { convertFileSrc } from "@tauri-apps/api/core"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Slider } from "@/components/ui/slider"
 import { Textarea } from "@/components/ui/textarea"
 import { BookCover } from "@/components/BookCover"
 import { Hint, InlineRename } from "@/components/inline"
@@ -12,7 +11,7 @@ import { ErrorDialog } from "@/components/dialogs"
 import { PromptDialog } from "@/components/PromptDialog"
 import { usePlayer } from "@/lib/player"
 import { useLibrary } from "@/lib/store"
-import { activeUnit, fmtTime, READER_FONTS } from "@/lib/story"
+import { activeUnit, READER_FONTS } from "@/lib/story"
 import type { SentenceUnit } from "@/lib/store"
 import { synthesizeAndSavePage } from "@/lib/ttsEngine"
 import { api, type Word } from "@/lib/api"
@@ -72,11 +71,6 @@ export function ReaderView({
   const [promptOpen, setPromptOpen] = useState(false)
 
   const ready = page?.status === "ready" && !!page.audio_path && !audioMissing
-  const duration =
-    Math.max(player.duration, 0) ||
-    (words.length ? words[words.length - 1].end : 0) ||
-    page?.duration ||
-    0
 
   // Missing node (deleted while open) -> leave the reader.
   useEffect(() => {
@@ -115,7 +109,7 @@ export function ReaderView({
   // (re)loaded, point the player at it. wantPlay decides autoplay; the ref stores
   // where a regenerate should resume. Same path = no reload (playback continues).
   useEffect(() => {
-    if (!ready || !page?.audio_path || !book) return
+    if (!ready || !page?.audio_path || !book || !chapter) return
     if (loadedPathRef.current === page.audio_path) return
     loadedPathRef.current = page.audio_path
     const autoplay = wantPlay
@@ -123,8 +117,15 @@ export function ReaderView({
     const at = autoplay ? 0 : regenResumeRef.current || resumePos.current
     regenResumeRef.current = 0
     player.load(
-      { bookId: book.id, pageId: page.id, chapterId: chapter?.id ?? 0, title: page.title, bookTitle: book.title },
-      page.audio_path,
+      {
+        bookId: book.id,
+        pageId: page.id,
+        chapterId: chapter.id,
+        title: page.title,
+        bookTitle: book.title,
+        ready: true,
+        audioPath: page.audio_path,
+      },
       { autoplay, at },
     )
   }, [page?.id, page?.audio_path, ready])
@@ -218,8 +219,15 @@ export function ReaderView({
           // file not loaded yet: (re)load it at the saved position
           loadedPathRef.current = audioPath
           player.load(
-            { bookId: book.id, pageId: page.id, chapterId: chapter.id, title: page.title, bookTitle: book.title },
-            audioPath,
+            {
+              bookId: book.id,
+              pageId: page.id,
+              chapterId: chapter.id,
+              title: page.title,
+              bookTitle: book.title,
+              ready: true,
+              audioPath,
+            },
             { autoplay: false, at: progress.position },
           )
         } else {
@@ -339,6 +347,47 @@ export function ReaderView({
       player.onError(null)
     }
   }, [player])
+
+  // Publish page metadata (title/ready) so the shared bar renders the truth.
+  useEffect(() => {
+    if (!page || !book || !chapter) return
+    player.setPageInfo({
+      bookId: book.id,
+      pageId: page.id,
+      chapterId: chapter.id,
+      title: page.title,
+      bookTitle: book.title,
+      ready: ready && !audioMissing,
+      audioPath: page.audio_path ?? null,
+    })
+  }, [page, book, chapter, ready, audioMissing, player])
+
+  // Publish the generate controls: CTA (no engine), Generate (draft), Regenerate (ready).
+  useEffect(() => {
+    if (!page || !book) return
+    const mode: "generate" | "regenerate" | "cta" = !modelReady
+      ? "cta"
+      : ready && !audioMissing
+        ? "regenerate"
+        : "generate"
+    if (mode === "cta") {
+      player.setGen({ generating: false, progress: "", modelReady, mode, run: () => {} })
+      return
+    }
+    player.setGen({
+      generating,
+      progress: genProgress,
+      modelReady,
+      mode,
+      run: () => {
+        generate(mode === "generate").catch((err: unknown) =>
+          setError(err instanceof Error ? err.message : String(err)),
+        )
+      },
+    })
+    return () => player.setGen(null)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [generating, genProgress, modelReady, ready, audioMissing, page?.id])
 
   // Autoscroll active sentence to center while playing.
   useEffect(() => {
@@ -481,13 +530,6 @@ export function ReaderView({
     setToast("Copied to clipboard")
     if (toastTimer.current) clearTimeout(toastTimer.current)
     toastTimer.current = setTimeout(() => setToast(""), 1400)
-  }
-
-  const togglePlay = () => player.toggle()
-
-  const seek = (t: number) => {
-    setTime(t)
-    player.seek(t)
   }
 
   if (!book || !chapter || !page) return null
@@ -748,140 +790,8 @@ export function ReaderView({
         </div>
       )}
 
-      {/* Player bar (sticky bottom): generate-or-player. */}
-      <div className="flex shrink-0 items-center gap-3 border-t bg-card px-6 py-3">
-        {ready ? (
-          <>
-            <Hint label="Previous page">
-              <Button
-                variant="ghost"
-                size="icon"
-                className="rounded-full"
-                disabled={!prev}
-                onClick={goPrev}
-              >
-                <ChevronLeft />
-              </Button>
-            </Hint>
-            <Hint label="Skip to start">
-              <Button
-                variant="ghost"
-                size="icon"
-                className="rounded-full"
-                onClick={() => seek(0)}
-              >
-                <SkipBack />
-              </Button>
-            </Hint>
-            <Hint label={player.playing ? "Pause" : "Play"}>
-              <Button
-                size="icon"
-                className="size-10 rounded-full"
-                onClick={togglePlay}
-              >
-                {player.playing ? <Pause /> : <Play />}
-              </Button>
-            </Hint>
-            <Hint label="Next page">
-              <Button
-                variant="ghost"
-                size="icon"
-                className="rounded-full"
-                onClick={goNext}
-              >
-                <ChevronRight />
-              </Button>
-            </Hint>
-            <Slider
-              className="flex-1"
-              min={0}
-              max={Math.max(duration, 0.1)}
-              step={0.1}
-              value={[Math.min(time, duration)]}
-              onValueChange={([v]) => seek(v)}
-            />
-            <span className="min-w-20 shrink-0 text-center text-xs tabular-nums text-muted-foreground">
-              {fmtTime(time)} / {fmtTime(duration)}
-            </span>
-            {generating && genProgress && (
-              <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
-                {genProgress}
-              </span>
-            )}
-            <Hint label={player.muted ? "Unmute" : "Mute"}>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="rounded-full"
-                onClick={() => player.setMuted(!player.muted)}
-              >
-                {player.muted ? <VolumeX /> : <Volume2 />}
-              </Button>
-            </Hint>
-            <div className="w-20 shrink-0">
-              <Slider
-                min={0}
-                max={1}
-                step={0.05}
-                value={[player.muted ? 0 : player.volume]}
-                onValueChange={([v]) => {
-                  player.setMuted(false)
-                  player.setVolume(v)
-                }}
-              />
-            </div>
-            <Hint label="Regenerate audio">
-              <Button
-                variant="ghost"
-                size="icon"
-                className="rounded-full"
-                disabled={generating}
-                onClick={() => {
-                  generate(false).catch((err: unknown) =>
-                    setError(err instanceof Error ? err.message : String(err)),
-                  )
-                }}
-              >
-                {generating ? <LoaderCircle className="animate-spin" /> : <RefreshCw />}
-              </Button>
-            </Hint>
-          </>
-        ) : (
-          <>
-            {!modelReady ? (
-              <Hint label="Narration needs the TTS engine - install it in Settings">
-                <Button
-                  size="lg"
-                  className="h-10 gap-2 rounded-full px-6"
-                  onClick={() => navigate({ name: "settings" })}
-                >
-                  <Zap /> Set up TTS engine
-                </Button>
-              </Hint>
-            ) : (
-              <Button
-                size="lg"
-                className="h-10 gap-2 rounded-full px-6"
-                disabled={generating}
-                onClick={() => {
-                  generate().catch((err: unknown) =>
-                    setError(err instanceof Error ? err.message : String(err)),
-                  )
-                }}
-              >
-                {generating ? <LoaderCircle className="animate-spin" /> : <Zap />} Generate
-              </Button>
-            )}
-            {generating && genProgress && (
-              <span className="truncate text-xs text-muted-foreground">{genProgress}</span>
-            )}
-            <span className="ml-auto shrink-0 text-xs tabular-nums text-muted-foreground">
-              0:00 / 0:00
-            </span>
-          </>
-        )}
-      </div>
-
+      {/* The player bar lives in the shell (never unmounts) - the reader only
+          publishes its generate state to it. */}
       <div
         className={cn(
           "pointer-events-none fixed bottom-20 right-6 rounded-full bg-primary px-4 py-1.5 text-xs text-primary-foreground transition-opacity",

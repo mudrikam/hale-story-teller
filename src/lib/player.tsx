@@ -15,11 +15,14 @@ import {
   BookOpen,
   ChevronLeft,
   ChevronRight,
+  LoaderCircle,
   Pause,
   Play,
+  RefreshCw,
   SkipBack,
   Volume2,
   VolumeX,
+  Zap,
 } from "lucide-react"
 import { api } from "./api"
 import { useLibrary } from "./store"
@@ -33,6 +36,18 @@ export interface PlayerPage {
   chapterId: number
   title: string
   bookTitle: string
+  /** Narration readiness of the loaded page (bar switches Generate/Regenerate). */
+  ready: boolean
+  audioPath: string | null
+}
+
+/** Generation controls the READER registers into the shared bar (it owns the logic). */
+export interface GenState {
+  generating: boolean
+  progress: string
+  modelReady: boolean
+  mode: "generate" | "regenerate" | "cta"
+  run: () => void
 }
 
 interface PlayerCtx {
@@ -42,7 +57,9 @@ interface PlayerCtx {
   volume: number
   muted: boolean
   /** Point the global element at a page's audio; same path = no reload. */
-  load: (page: PlayerPage, audioPath: string, opts?: { autoplay?: boolean; at?: number }) => void
+  load: (page: PlayerPage, opts?: { autoplay?: boolean; at?: number }) => void
+  /** Sync page metadata (title/ready/audioPath) without touching the element. */
+  setPageInfo: (page: PlayerPage) => void
   toggle: () => void
   play: () => void
   pause: () => void
@@ -54,6 +71,9 @@ interface PlayerCtx {
   /** Register end-of-audio + error handlers (reader auto-advance / missing file). */
   onEnded: (fn: (() => void) | null) => void
   onError: (fn: ((msg: string) => void) | null) => void
+  /** Generation state published by the reader for the shared bar. */
+  gen: GenState | null
+  setGen: (g: GenState | null) => void
 }
 
 const Ctx = createContext<PlayerCtx | null>(null)
@@ -98,11 +118,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   }, [playing, page])
 
   const load = useCallback(
-    (p: PlayerPage, audioPath: string, opts?: { autoplay?: boolean; at?: number }) => {
+    (p: PlayerPage, opts?: { autoplay?: boolean; at?: number }) => {
       const a = audioRef.current
       if (!a) return
       setPage(p)
-      if (loadedPath.current === audioPath) {
+      if (!p.audioPath) return
+      if (loadedPath.current === p.audioPath) {
         // Same file: just resume position / play state.
         if (opts?.at != null && opts.at > 0) {
           a.currentTime = opts.at
@@ -112,14 +133,20 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         }
         return
       }
-      loadedPath.current = audioPath
+      loadedPath.current = p.audioPath
       pendingPlay.current = !!opts?.autoplay
       pendingAt.current = opts?.at ?? 0
-      a.src = convertFileSrc(audioPath)
+      a.src = convertFileSrc(p.audioPath)
       a.load()
     },
     [],
   )
+
+  const setPageInfo = useCallback((p: PlayerPage) => {
+    setPage((prev) =>
+      prev && prev.pageId === p.pageId && prev.title === p.title && prev.ready === p.ready ? prev : p,
+    )
+  }, [])
 
   const play = useCallback(() => {
     audioRef.current?.play().catch(() => {})
@@ -136,6 +163,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     if (a) a.currentTime = t
   }, [])
 
+  const [gen, setGen] = useState<GenState | null>(null)
+
   const ctx: PlayerCtx = {
     page,
     playing,
@@ -143,6 +172,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     volume,
     muted,
     load,
+    setPageInfo,
     toggle,
     play,
     pause,
@@ -156,6 +186,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     onError: (fn) => {
       onErrorRef.current = fn
     },
+    gen,
+    setGen,
   }
 
   return (
@@ -191,12 +223,13 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   )
 }
 
-/** Full player bar shown under every non-reader view - IDENTICAL to the reader's
- * bar (same layout, same controls), so navigating never changes the player. */
-export function PlayerBarShell({
+/** THE player bar: one instance, mounted once in the shell, rendered for every
+ * view (reader included) - it never unmounts, so navigation never flickers.
+ * Generate/Regenerate/CTA states are published by the reader via player.setGen. */
+export function PlayerBar({
   navigate,
 }: {
-  navigate: (v: { name: "reader"; bookId: number; chapterId: number; pageId: number }) => void
+  navigate: (v: { name: "reader"; bookId: number; chapterId: number; pageId: number } | { name: "settings" }) => void
 }) {
   const player = usePlayer()
   const { books, chapters, pages } = useLibrary()
@@ -227,86 +260,131 @@ export function PlayerBarShell({
   const prev = idx > 0 ? flat[idx - 1] : null
   const next = idx >= 0 && idx < flat.length - 1 ? flat[idx + 1] : null
   const duration = player.duration
-  const pageId = page.pageId
-  const pageBookId = page.bookId
-  const goReader = () =>
-    navigate({ name: "reader", bookId: pageBookId, chapterId: page.chapterId, pageId })
-  const goPage = (t: { chapterId: number; pageId: number }) =>
-    navigate({ name: "reader", bookId: pageBookId, chapterId: t.chapterId, pageId: t.pageId })
+  const gen = player.gen
 
   return (
     <div className="flex shrink-0 items-center gap-3 border-t bg-card px-6 py-3">
-      <Hint label="Back to page">
-        <Button variant="ghost" size="icon" className="rounded-full" onClick={goReader}>
-          <BookOpen />
-        </Button>
-      </Hint>
-      <Hint label="Previous page">
-        <Button
-          variant="ghost"
-          size="icon"
-          className="rounded-full"
-          disabled={!prev}
-          onClick={() => prev && goPage(prev)}
-        >
-          <ChevronLeft />
-        </Button>
-      </Hint>
-      <Hint label="Skip to start">
-        <Button variant="ghost" size="icon" className="rounded-full" onClick={() => player.seek(0)}>
-          <SkipBack />
-        </Button>
-      </Hint>
-      <Hint label={player.playing ? "Pause" : "Play"}>
-        <Button size="icon" className="size-10 rounded-full" onClick={player.toggle}>
-          {player.playing ? <Pause /> : <Play />}
-        </Button>
-      </Hint>
-      <Hint label="Next page">
-        <Button
-          variant="ghost"
-          size="icon"
-          className="rounded-full"
-          disabled={!next}
-          onClick={() => next && goPage(next)}
-        >
-          <ChevronRight />
-        </Button>
-      </Hint>
-      <Slider
-        className="flex-1"
-        min={0}
-        max={Math.max(duration, 0.1)}
-        step={0.1}
-        value={[Math.min(now, duration)]}
-        onValueChange={([v]) => player.seek(v)}
-      />
-      <span className="min-w-20 shrink-0 text-center text-xs tabular-nums text-muted-foreground">
-        {Math.floor(now / 60)}:{String(Math.floor(now % 60)).padStart(2, "0")} /{" "}
-        {Math.floor(duration / 60)}:{String(Math.floor(duration % 60)).padStart(2, "0")}
-      </span>
-      <Hint label={player.muted ? "Unmute" : "Mute"}>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="rounded-full"
-          onClick={() => player.setMuted(!player.muted)}
-        >
-          {player.muted ? <VolumeX /> : <Volume2 />}
-        </Button>
-      </Hint>
-      <div className="w-20 shrink-0">
-        <Slider
-          min={0}
-          max={1}
-          step={0.05}
-          value={[player.muted ? 0 : player.volume]}
-          onValueChange={([v]) => {
-            player.setMuted(false)
-            player.setVolume(v)
-          }}
-        />
-      </div>
+      {gen?.mode === "cta" || !page.ready ? (
+        <>
+          <Hint label="Narration needs the TTS engine - install it in Settings">
+            <Button
+              size="lg"
+              className="h-10 gap-2 rounded-full px-6"
+              onClick={() => navigate({ name: "settings" })}
+            >
+              <Zap /> Set up TTS engine
+            </Button>
+          </Hint>
+          {gen?.generating && gen.progress && (
+            <span className="truncate text-xs text-muted-foreground">{gen.progress}</span>
+          )}
+          <span className="ml-auto shrink-0 text-xs tabular-nums text-muted-foreground">
+            0:00 / 0:00
+          </span>
+        </>
+      ) : (
+        <>
+          <Hint label="Back to page">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="rounded-full"
+              onClick={() =>
+                navigate({
+                  name: "reader",
+                  bookId: page.bookId,
+                  chapterId: page.chapterId,
+                  pageId: page.pageId,
+                })
+              }
+            >
+              <BookOpen />
+            </Button>
+          </Hint>
+          <Hint label="Previous page">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="rounded-full"
+              disabled={!prev}
+              onClick={() => prev && navigate({ name: "reader", bookId: page.bookId, chapterId: prev.chapterId, pageId: prev.pageId })}
+            >
+              <ChevronLeft />
+            </Button>
+          </Hint>
+          <Hint label="Skip to start">
+            <Button variant="ghost" size="icon" className="rounded-full" onClick={() => player.seek(0)}>
+              <SkipBack />
+            </Button>
+          </Hint>
+          <Hint label={player.playing ? "Pause" : "Play"}>
+            <Button size="icon" className="size-10 rounded-full" onClick={player.toggle}>
+              {player.playing ? <Pause /> : <Play />}
+            </Button>
+          </Hint>
+          <Hint label="Next page">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="rounded-full"
+              disabled={!next}
+              onClick={() => next && navigate({ name: "reader", bookId: page.bookId, chapterId: next.chapterId, pageId: next.pageId })}
+            >
+              <ChevronRight />
+            </Button>
+          </Hint>
+          <Slider
+            className="flex-1"
+            min={0}
+            max={Math.max(duration, 0.1)}
+            step={0.1}
+            value={[Math.min(now, duration)]}
+            onValueChange={([v]) => player.seek(v)}
+          />
+          <span className="min-w-20 shrink-0 text-center text-xs tabular-nums text-muted-foreground">
+            {Math.floor(now / 60)}:{String(Math.floor(now % 60)).padStart(2, "0")} /{" "}
+            {Math.floor(duration / 60)}:{String(Math.floor(duration % 60)).padStart(2, "0")}
+          </span>
+          <Hint label={player.muted ? "Unmute" : "Mute"}>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="rounded-full"
+              onClick={() => player.setMuted(!player.muted)}
+            >
+              {player.muted ? <VolumeX /> : <Volume2 />}
+            </Button>
+          </Hint>
+          <div className="w-20 shrink-0">
+            <Slider
+              min={0}
+              max={1}
+              step={0.05}
+              value={[player.muted ? 0 : player.volume]}
+              onValueChange={([v]) => {
+                player.setMuted(false)
+                player.setVolume(v)
+              }}
+            />
+          </div>
+          {gen && (gen.mode === "generate" || gen.mode === "regenerate") && (
+            <Hint label={gen.mode === "generate" ? "Generate audio" : "Regenerate audio"}>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="rounded-full"
+                disabled={gen.generating}
+                onClick={gen.run}
+              >
+                {gen.generating ? <LoaderCircle className="animate-spin" /> : gen.mode === "generate" ? <Zap /> : <RefreshCw />}
+              </Button>
+            </Hint>
+          )}
+          {gen?.generating && gen.progress && (
+            <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{gen.progress}</span>
+          )}
+        </>
+      )}
     </div>
   )
 }
