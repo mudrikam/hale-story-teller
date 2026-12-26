@@ -167,32 +167,41 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     if (a) a.currentTime = t
   }, [])
 
+  const el = useCallback(() => audioRef.current, [])
+  const onEnded = useCallback((fn: (() => void) | null) => {
+    onEndedRef.current = fn
+  }, [])
+  const onError = useCallback((fn: ((msg: string) => void) | null) => {
+    onErrorRef.current = fn
+  }, [])
+
   const [gen, setGen] = useState<GenState | null>(null)
 
-  const ctx: PlayerCtx = {
-    page,
-    playing,
-    duration,
-    volume,
-    muted,
-    load,
-    setPageInfo,
-    toggle,
-    play,
-    pause,
-    seek,
-    setVolume: setVolumeState,
-    setMuted: setMutedState,
-    el: () => audioRef.current,
-    onEnded: (fn) => {
-      onEndedRef.current = fn
-    },
-    onError: (fn) => {
-      onErrorRef.current = fn
-    },
-    gen,
-    setGen,
-  }
+  // Stable context identity: consumers (reader, bar) only re-render when the
+  // values they actually use change, not on every provider render.
+  const ctx = useMemo<PlayerCtx>(
+    () => ({
+      page,
+      playing,
+      duration,
+      volume,
+      muted,
+      load,
+      setPageInfo,
+      toggle,
+      play,
+      pause,
+      seek,
+      setVolume: setVolumeState,
+      setMuted: setMutedState,
+      el,
+      onEnded,
+      onError,
+      gen,
+      setGen,
+    }),
+    [page, playing, duration, volume, muted, load, setPageInfo, toggle, play, pause, seek, el, onEnded, onError, gen],
+  )
 
   return (
     <Ctx.Provider value={ctx}>
@@ -243,15 +252,20 @@ export function PlayerBar({
   const scrubRef = useRef<number | null>(null)
   scrubRef.current = scrub
 
-  // Realtime sampling: rAF while playing, one clean sample on mount/seek. The
-  // sampler skips setState when the value barely moved (idle = no re-renders).
+  // Realtime sampling, throttled: the bar's progress needs ~4 updates/s, not 60.
+  // The reader's karaoke loop keeps its own 60fps sampling of the same element.
   useEffect(() => {
     let raf = 0
+    let last = -1
     const tick = () => {
       const t = player.el()?.currentTime ?? 0
-      if (scrubRef.current == null && Math.abs(t - nowRef.current) > 0.01) {
-        nowRef.current = t
-        setNow(t)
+      if (scrubRef.current == null) {
+        const q = Math.round(t * 4) // 4 Hz quantized
+        if (q !== last) {
+          last = q
+          nowRef.current = t
+          setNow(t)
+        }
       }
       raf = requestAnimationFrame(tick)
     }
@@ -359,9 +373,15 @@ export function PlayerBar({
             max={Math.max(duration, 0.1)}
             step={0.1}
             value={[Math.min(scrub ?? now, duration)]}
-            onValueChange={([v]) => setScrub(v)}
-            onValueCommit={([v]) => {
+            onValueChange={([v]) => {
+              // Live scrub: audio follows the thumb while dragging (old behavior),
+              // word highlight follows via the reader's rAF sampler.
+              nowRef.current = v
+              setNow(v)
+              setScrub(v)
               player.seek(v)
+            }}
+            onValueCommit={([v]) => {
               nowRef.current = v
               setNow(v)
               setScrub(null)
