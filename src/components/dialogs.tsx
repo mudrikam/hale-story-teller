@@ -11,6 +11,45 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
+import { Check, FolderOpen } from "lucide-react"
+import { revealItemInDir } from "@tauri-apps/plugin-opener"
+
+/** Positive confirmation after an export: shows the written path + reveal in Explorer. */
+export function ExportDoneDialog({
+  path,
+  onOpenChange,
+}: {
+  path: string | null
+  onOpenChange: (open: boolean) => void
+}) {
+  if (!path) return null
+  const name = path.split(/[\\/]/).pop() ?? path
+  return (
+    <Dialog open={!!path} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-sm">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <Check className="size-4 text-emerald-500" />
+            Export complete
+          </DialogTitle>
+          <DialogDescription className="break-all">{name}</DialogDescription>
+        </DialogHeader>
+        <p className="break-all rounded-md bg-muted/50 px-2 py-1.5 font-mono text-[11px] text-muted-foreground">
+          {path}
+        </p>
+        <DialogFooter>
+          <Button variant="outline" className="rounded-full" onClick={() => onOpenChange(false)}>
+            Close
+          </Button>
+          <Button className="rounded-full" onClick={() => revealItemInDir(path)}>
+            <FolderOpen className="size-4" />
+            Open folder
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
 
 export function NewBookDialog({
   open,

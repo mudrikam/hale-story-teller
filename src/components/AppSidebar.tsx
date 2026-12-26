@@ -21,7 +21,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { BookCover } from "@/components/BookCover"
 import { Hint, InlineRename, useContextMenu } from "@/components/inline"
 import { exportBookZipFlow, exportChapterZipFlow, exportPageZipFlow } from "@/lib/export"
-import { ConfirmDialog, ErrorDialog, NewBookDialog } from "@/components/dialogs"
+import { ConfirmDialog, ErrorDialog, ExportDoneDialog, NewBookDialog } from "@/components/dialogs"
 import { useLibrary } from "@/lib/store"
 import { useSidebar } from "@/components/ui/sidebar"
 import type { View } from "@/lib/nav"
@@ -107,6 +107,7 @@ export function AppSidebar({
     toggleBook(book.id, !openBooks.has(book.id))
   }
 
+  const [exportedPath, setExportedPath] = useState<string | null>(null)
   const run = (fn: () => Promise<unknown>) => {
     fn().catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)))
   }
@@ -269,7 +270,7 @@ export function AppSidebar({
                               { label: "New chapter", onSelect: () => newChapter(book) },
                               {
                                 label: "Export as ZIP...",
-                                onSelect: () => run(() => exportBookZipFlow(book.id, book.title)),
+                                onSelect: () => run(() => exportBookZipFlow(book.id, book.title).then((p) => { if (p) setExportedPath(p) })),
                               },
                               {
                                 label: "Delete book",
@@ -328,7 +329,7 @@ export function AppSidebar({
                                       },
                                       {
                                         label: "Export as ZIP...",
-                                        onSelect: () => run(() => exportChapterZipFlow(chapter.id, chapter.title)),
+                                        onSelect: () => run(() => exportChapterZipFlow(chapter.id, chapter.title).then((p) => { if (p) setExportedPath(p) })),
                                       },
                                       {
                                         label: "Delete chapter",
@@ -368,7 +369,7 @@ export function AppSidebar({
                                             },
                                             {
                                               label: "Export as ZIP...",
-                                              onSelect: () => run(() => exportPageZipFlow(p.id, p.title)),
+                                              onSelect: () => run(() => exportPageZipFlow(p.id, p.title).then((p2) => { if (p2) setExportedPath(p2) })),
                                             },
                                             {
                                               label: "Delete page",
@@ -507,6 +508,7 @@ export function AppSidebar({
         }}
       />
       <ErrorDialog error={error} onOpenChange={(o) => !o && setError(null)} />
+      <ExportDoneDialog path={exportedPath} onOpenChange={(o) => !o && setExportedPath(null)} />
       {menuNode}
     </Sidebar>
   )

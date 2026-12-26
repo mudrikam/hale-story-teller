@@ -7,7 +7,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { BookCover } from "@/components/BookCover"
 import { Hint, InlineRename, useContextMenu } from "@/components/inline"
 import { exportChapterZipFlow, exportPageZipFlow } from "@/lib/export"
-import { ConfirmDialog, ErrorDialog, CharacterDialog } from "@/components/dialogs"
+import { ConfirmDialog, ErrorDialog, ExportDoneDialog, CharacterDialog } from "@/components/dialogs"
 import { api } from "@/lib/api"
 import { useLibrary } from "@/lib/store"
 import { cn } from "@/lib/utils"
@@ -56,6 +56,7 @@ export function BookView({
   const [newCharacter, setNewCharacter] = useState<import("@/lib/api").Character | null>(null)
   const { openMenu, menuNode } = useContextMenu()
 
+  const [exportedPath, setExportedPath] = useState<string | null>(null)
   const run = (fn: () => Promise<unknown>) => {
     fn().catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)))
   }
@@ -270,7 +271,7 @@ export function BookView({
                       },
                       {
                         label: "Export as ZIP...",
-                        onSelect: () => run(() => exportChapterZipFlow(chapter.id, chapter.title)),
+                        onSelect: () => run(() => exportChapterZipFlow(chapter.id, chapter.title).then((p) => { if (p) setExportedPath(p) })),
                       },
                       {
                         label: "Delete chapter",
@@ -376,7 +377,7 @@ export function BookView({
                               },
                               {
                                 label: "Export as ZIP...",
-                                onSelect: () => run(() => exportPageZipFlow(p.id, p.title)),
+                                onSelect: () => run(() => exportPageZipFlow(p.id, p.title).then((p2) => { if (p2) setExportedPath(p2) })),
                               },
                               {
                                 label: "Delete page",
@@ -559,6 +560,7 @@ export function BookView({
       />
 
       <ErrorDialog error={error} onOpenChange={(o) => !o && setError(null)} />
+      <ExportDoneDialog path={exportedPath} onOpenChange={(o) => !o && setExportedPath(null)} />
       {menuNode}
     </div>
   )
