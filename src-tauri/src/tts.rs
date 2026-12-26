@@ -53,7 +53,7 @@ fn emit(app: &AppHandle, stage: &str, detail: &str, pct: u8) {
 }
 
 /// Stream-download `url` to `dest` with progress events (counted in MiB).
-fn download(app: &AppHandle, stage: &str, url: &str, dest: &Path) -> Result<(), String> {
+pub(crate) fn download(app: &AppHandle, stage: &str, url: &str, dest: &Path) -> Result<(), String> {
     let resp = ureq::get(url)
         .header("User-Agent", "hale-story-teller")
         .call()
@@ -95,7 +95,7 @@ fn download(app: &AppHandle, stage: &str, url: &str, dest: &Path) -> Result<(), 
 }
 
 /// Unzip `zip_path` into `dest` (flate2-free: shipped inside the `zip` crate).
-fn extract_zip(zip_path: &Path, dest: &Path) -> Result<(), String> {
+pub(crate) fn extract_zip(zip_path: &Path, dest: &Path) -> Result<(), String> {
     let file = std::fs::File::open(zip_path).map_err(|e| format!("open zip: {e}"))?;
     let mut archive = zip::ZipArchive::new(std::io::BufReader::new(file))
         .map_err(|e| format!("read zip: {e}"))?;
@@ -118,7 +118,7 @@ fn extract_zip(zip_path: &Path, dest: &Path) -> Result<(), String> {
 
 /// Run `python args...` as a child, streaming stderr lines as status events
 /// (pip progress goes to stderr and uses \\r in-place lines).
-fn run_py(app: &AppHandle, engine: &Path, args: &[&str], stage: &str, pct: u8) -> Result<(), String> {
+pub(crate) fn run_py(app: &AppHandle, engine: &Path, args: &[&str], stage: &str, pct: u8) -> Result<(), String> {
     let exe = engine.join("python.exe");
     let mut cmd = std::process::Command::new(&exe);
     cmd.args(args)
@@ -294,6 +294,17 @@ pub fn spawn_server_root(root: &Path) -> Result<u32, String> {
 /// True when something is listening on the engine port.
 pub fn server_up() -> bool {
     std::net::TcpStream::connect(("127.0.0.1", TTS_PORT)).is_ok()
+}
+
+/// Stop the resident engine server if it is running (delete/reinstall support).
+pub fn stop_server() {
+    if let Ok(mut guard) = server_lock().lock() {
+        if let Some(child) = guard.as_mut() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+        *guard = None;
+    }
 }
 
 /// True while the provisioning thread is running.

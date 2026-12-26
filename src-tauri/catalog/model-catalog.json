@@ -1,0 +1,51 @@
+{
+  "catalog_version": "1.0.0",
+  "cards": [
+    {
+      "slug": "python-torch-cuda",
+      "title": "Python + Torch CUDA runtime",
+      "subtitle": "Base runtime shared by all engine models (~2.7 GB download).",
+      "kind": "runtime",
+      "version": "1.0.0",
+      "size_estimate": "~2.7 GB download",
+      "disk_estimate": "~4 GB",
+      "license": "Apache-2.0 / BSD (PyTorch, Python PSF)",
+      "vram_note": "CUDA 12.4 build for NVIDIA GPUs",
+      "source_url": "https://www.python.org/downloads/",
+      "icon_url": "",
+      "runtime_slug": null,
+      "disk_paths": ["engine/tts"],
+      "install_spec": [
+        { "id": "python", "step": "python_embed", "url": "https://www.python.org/ftp/python/3.12.8/python-3.12.8-embed-amd64.zip" },
+        { "id": "pip", "step": "pip_bootstrap" },
+        { "id": "torch", "step": "pip_install", "args": ["torch", "--index-url", "https://download.pytorch.org/whl/cu124"], "stage": "install-torch" }
+      ],
+      "uninstall_spec": [
+        { "id": "dir", "step": "remove_dir", "path": "engine/tts" }
+      ]
+    },
+    {
+      "slug": "kokoro-82m-tts",
+      "title": "Kokoro-82M TTS",
+      "subtitle": "Narration engine with real word timestamps (82M params).",
+      "kind": "tts",
+      "version": "1.0.0",
+      "size_estimate": "~350 MB download",
+      "disk_estimate": "~500 MB",
+      "license": "Apache-2.0",
+      "vram_note": "Runs on CUDA; first synthesis loads the model (~1 min once)",
+      "source_url": "https://huggingface.co/hexgrad/Kokoro-82M",
+      "icon_url": "https://huggingface.co/hexgrad/Kokoro-82M/resolve/main/img/kokoro.png",
+      "runtime_slug": "python-torch-cuda",
+      "disk_paths": ["engine/hf"],
+      "install_spec": [
+        { "id": "packages", "step": "pip_install", "args": ["kokoro", "soundfile"], "stage": "install-engine" },
+        { "id": "server", "step": "write_file", "name": "server.py", "asset": "tts_server" }
+      ],
+      "uninstall_spec": [
+        { "id": "packages", "step": "pip_uninstall", "args": ["kokoro", "soundfile"] },
+        { "id": "cache", "step": "remove_dir", "path": "engine/hf" }
+      ]
+    }
+  ]
+}

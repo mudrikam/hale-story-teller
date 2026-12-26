@@ -7,6 +7,7 @@ pub fn migrate(conn: &Connection) -> Result<()> {
     conn.execute_batch(include_str!("../migrations/001_init.sql"))?;
     conn.execute_batch(include_str!("../migrations/002_narration.sql"))?;
     conn.execute_batch(include_str!("../migrations/003_prompts.sql"))?;
+    conn.execute_batch(include_str!("../migrations/004_model_cards.sql"))?;
     // 002: books.description + chapters.cover_path - added after 001 shipped; idempotent.
     let has_description: i64 = conn.query_row(
         "SELECT COUNT(*) FROM pragma_table_info('books') WHERE name = 'description'",
@@ -27,6 +28,10 @@ pub fn migrate(conn: &Connection) -> Result<()> {
         conn.execute_batch(
             "ALTER TABLE chapters ADD COLUMN cover_path TEXT;",
         )?;
+    }
+    // Bundled catalog seed: new cards appear after an app update without any UI work.
+    if let Ok(catalog) = serde_json::from_str(include_str!("../catalog/model-catalog.json")) {
+        sync_model_catalog(conn, &catalog)?;
     }
     Ok(())
 }
@@ -83,6 +88,50 @@ pub fn get_prompts(conn: &Connection, entity_kind: &str, entity_id: i64) -> Resu
     )?;
     let rows = stmt.query_map(params![entity_kind, entity_id], |r| Ok((r.get(0)?, r.get(1)?)))?;
     rows.collect()
+}
+
+/// Upsert the bundled model catalog into model_cards (idempotent, per-card version).
+pub fn sync_model_catalog(conn: &Connection, catalog: &serde_json::Value) -> Result<()> {
+    let version = catalog.get("catalog_version").and_then(|v| v.as_str()).unwrap_or("");
+    for card in catalog.get("cards").and_then(|c| c.as_array()).unwrap_or(&vec![]) {
+        let get = |k: &str| card.get(k).and_then(|v| v.as_str()).unwrap_or("");
+        conn.execute(
+            "INSERT INTO model_cards (slug, title, subtitle, kind, version, size_estimate, disk_estimate,
+                license, vram_note, source_url, icon_url, runtime_slug, disk_paths, install_spec, uninstall_spec, enabled)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, 1)
+             ON CONFLICT(slug) DO UPDATE SET
+                title = excluded.title, subtitle = excluded.subtitle, kind = excluded.kind,
+                version = excluded.version, size_estimate = excluded.size_estimate,
+                disk_estimate = excluded.disk_estimate, license = excluded.license,
+                vram_note = excluded.vram_note, source_url = excluded.source_url,
+                icon_url = excluded.icon_url, runtime_slug = excluded.runtime_slug,
+                disk_paths = excluded.disk_paths, install_spec = excluded.install_spec,
+                uninstall_spec = excluded.uninstall_spec",
+            params![
+                get("slug"),
+                get("title"),
+                get("subtitle"),
+                get("kind"),
+                get("version"),
+                get("size_estimate"),
+                get("disk_estimate"),
+                get("license"),
+                get("vram_note"),
+                get("source_url"),
+                get("icon_url"),
+                card.get("runtime_slug").and_then(|v| v.as_str()),
+                serde_json::to_string(card.get("disk_paths").unwrap_or(&serde_json::json!([]))).unwrap_or_default(),
+                serde_json::to_string(card.get("install_spec").unwrap_or(&serde_json::json!([]))).unwrap_or_default(),
+                serde_json::to_string(card.get("uninstall_spec").unwrap_or(&serde_json::json!([]))).unwrap_or_default(),
+            ],
+        )?;
+    }
+    conn.execute(
+        "INSERT INTO settings (key, value) VALUES ('model_catalog_version', ?1)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        params![version],
+    )?;
+    Ok(())
 }
 
 pub fn list_books(conn: &Connection) -> Result<Vec<Book>> {
@@ -619,6 +668,7 @@ mod tests {
         set_setting(&conn, "voice", "af_nova").unwrap();
         set_setting(&conn, "speed", "1.0").unwrap();
         assert_eq!(get_settings(&conn).unwrap(), vec![
+            ("model_catalog_version".to_string(), "1.0.0".to_string()),
             ("speed".to_string(), "1.0".to_string()),
             ("voice".to_string(), "af_nova".to_string()),
         ]);

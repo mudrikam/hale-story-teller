@@ -3,6 +3,7 @@ mod db;
 mod export;
 mod mcp;
 mod models;
+mod models_manager;
 mod tts;
 
 use std::sync::Mutex;
@@ -100,6 +101,10 @@ pub fn run() {
             export::export_page_zip,
             export::export_chapter_zip,
             export::export_book_zip,
+            models_manager::model_cards_list,
+            models_manager::model_install,
+            models_manager::model_delete,
+            models_manager::model_reinstall,
             commands::update_page_title,
             commands::delete_page,
             commands::get_words,
