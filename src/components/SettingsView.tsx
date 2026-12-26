@@ -11,7 +11,7 @@ import { ErrorDialog } from "@/components/dialogs"
 import { ModelsSection } from "@/components/ModelsSection"
 import { useLibrary } from "@/lib/store"
 import { useTheme, type Theme } from "@/lib/theme"
-import { HIGHLIGHT_MODES, PAPER_PRESETS_DARK, PAPER_PRESETS_LIGHT, READER_FONTS, THEME_COLOR_PRESETS, VOICES } from "@/lib/story"
+import { HIGHLIGHT_MODES, PAPER_PRESETS_DARK, PAPER_PRESETS_LIGHT, READER_FONTS, THEME_COLOR_PRESETS, VOICES, DEFAULT_SETTINGS } from "@/lib/story"
 import { cn } from "@/lib/utils"
 
 const THEMES: { value: Theme; label: string }[] = [
@@ -62,6 +62,21 @@ export function SettingsView() {
     fn().catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)))
   }
 
+  // Reset EVERY setting of the open tab back to its shipped default. The user
+  // should never hunt for individual defaults across rows.
+  const resetTab = (values: Partial<Record<string, string>>) =>
+    run(async () => {
+      await Promise.all(Object.entries(values).map(([k, v]) => setSetting(k, v as string)))
+    })
+
+  const ResetButton = ({ onReset }: { onReset: () => void }) => (
+    <div className="mb-4 flex justify-end">
+      <Button variant="outline" size="sm" className="rounded-full" onClick={onReset}>
+        <RotateCcw /> Reset to default
+      </Button>
+    </div>
+  )
+
   return (
     <div className="h-full overflow-y-auto">
       <div className="p-8">
@@ -92,7 +107,16 @@ export function SettingsView() {
         <div className="space-y-4">
           {tab === "models" && <ModelsSection />}
           {tab === "narration" && (
-            <Card>
+            <>
+              <ResetButton
+                onReset={() =>
+                  resetTab({
+                    voice: DEFAULT_SETTINGS.voice,
+                    speed: String(DEFAULT_SETTINGS.speed),
+                  })
+                }
+              />
+              <Card>
               <CardHeader>
                 <CardTitle>Narration</CardTitle>
                 <CardDescription>Voice and pacing used when generating audio.</CardDescription>
@@ -139,10 +163,23 @@ export function SettingsView() {
                 </div>
               </CardContent>
             </Card>
+            </>
           )}
 
           {tab === "reading" && (
-            <Card>
+            <>
+              <ResetButton
+                onReset={() =>
+                  resetTab({
+                    readerFontSize: String(DEFAULT_SETTINGS.readerFontSize),
+                    readerFontFamily: DEFAULT_SETTINGS.readerFontFamily,
+                    readerLineHeight: String(DEFAULT_SETTINGS.readerLineHeight),
+                    readerLetterSpacing: String(DEFAULT_SETTINGS.readerLetterSpacing),
+                    readerHighlight: DEFAULT_SETTINGS.readerHighlight,
+                  })
+                }
+              />
+              <Card>
               <CardHeader>
                 <CardTitle>Reading</CardTitle>
                 <CardDescription>How story pages look while you read and write.</CardDescription>
@@ -267,10 +304,18 @@ export function SettingsView() {
                 </div>
               </CardContent>
             </Card>
+            </>
           )}
 
           {tab === "appearance" && (
-            <Card>
+            <>
+              <ResetButton
+                onReset={() => {
+                  setTheme("system")
+                  resetTab({ themeColor: "", pageBgLight: "", pageBgDark: "" })
+                }}
+              />
+              <Card>
               <CardHeader>
                 <CardTitle>Appearance</CardTitle>
                 <CardDescription>Choose how the app looks on this device.</CardDescription>
@@ -383,6 +428,7 @@ export function SettingsView() {
                 ))}
               </CardContent>
             </Card>
+            </>
           )}
 
           {tab === "data" && (
