@@ -601,17 +601,24 @@ export function ReaderView({
     return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${a})`
   }
   const themeColor = settings.themeColor
+  const hlAlpha = Math.min(100, Math.max(5, settings.highlightOpacity)) / 100
   const hlVar = themeColor
-    ? resolvedTheme === "dark"
-      ? hexA(themeColor, 0.3)
-      : hexA(themeColor, 0.45)
+    ? hexA(themeColor, hlAlpha)
     : resolvedTheme === "dark"
       ? "rgba(253, 224, 71, 0.25)"
       : "#fef08a"
   const paper = resolvedTheme === "dark" ? settings.pageBgDark : settings.pageBgLight
-  // Paper colors the READING AREA only - the header keeps the normal light/dark
-  // surface (like the sidebar); the highlight var must cover both regions.
-  const paperStyle = paper ? ({ background: paper } as React.CSSProperties) : undefined
+  // Pattern image + book-grain overlay over the reading paper.
+  const paperStyle = {
+    ...(paper ? { backgroundColor: paper } : {}),
+    ...(settings.pagePatternPath
+      ? {
+          backgroundImage: `url("${convertFileSrc(settings.pagePatternPath)}")`,
+          backgroundSize: "cover",
+          backgroundPosition: "center",
+        }
+      : {}),
+  } as React.CSSProperties
   const hlVarStyle = { "--hst-hl": hlVar } as React.CSSProperties
 
   return (
@@ -744,6 +751,18 @@ export function ReaderView({
 
       {ready ? (
         <div className="relative flex-1 overflow-y-auto px-6 py-10 sm:px-14" style={paperStyle}>
+          {settings.pageGrain > 0 && (
+            <div
+              aria-hidden
+              className="pointer-events-none absolute inset-0 z-0"
+              style={{
+                backgroundImage:
+                  "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E\")",
+                opacity: (settings.pageGrain / 100) * 0.18,
+                mixBlendMode: "multiply",
+              }}
+            />
+          )}
           <div className="relative isolate mx-auto max-w-[680px]">
             {settings.readerHighlight === "word" && (
               <div
@@ -786,7 +805,19 @@ export function ReaderView({
           </div>
         </div>
       ) : (
-        <div className="flex-1 overflow-y-auto px-6 py-10" style={paperStyle}>
+        <div className="relative flex-1 overflow-y-auto px-6 py-10" style={paperStyle}>
+          {settings.pageGrain > 0 && (
+            <div
+              aria-hidden
+              className="pointer-events-none absolute inset-0 z-0"
+              style={{
+                backgroundImage:
+                  "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E\")",
+                opacity: (settings.pageGrain / 100) * 0.18,
+                mixBlendMode: "multiply",
+              }}
+            />
+          )}
           <div className="mx-auto max-w-[680px]">
             {!draft.trim() && !editing ? (
               <div className="mt-20 text-center">

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
-import { Copy, FolderOpen, RotateCcw } from "lucide-react"
+import { Copy, FolderOpen, Image as ImageIcon, RotateCcw } from "lucide-react"
 import { openPath } from "@tauri-apps/plugin-opener"
+import { open } from "@tauri-apps/plugin-dialog"
 import { api } from "@/lib/api"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -31,7 +32,7 @@ const TABS = [
 type TabId = (typeof TABS)[number]["id"]
 
 export function SettingsView() {
-  const { settings, setSetting, dataRoot, modelReady, refresh } = useLibrary()
+  const { settings, setSetting, dataRoot, refresh } = useLibrary()
   const { theme, setTheme } = useTheme()
   const [error, setError] = useState<string | null>(null)
   const [mcpInfo, setMcpInfo] = useState<{
@@ -455,12 +456,94 @@ export function SettingsView() {
                     </div>
                   </div>
                 ))}
+
+                <div className="flex items-center justify-between gap-4">
+                  <div className="min-w-0">
+                    <div className="text-sm font-medium">Pattern image</div>
+                    <div className="truncate text-xs text-muted-foreground">
+                      {settings.pagePatternPath
+                        ? settings.pagePatternPath.split(/[\\/]/).pop()
+                        : "Optional image drawn over the reading paper"}
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="rounded-full"
+                      onClick={() =>
+                        run(async () => {
+                          const picked = await open({
+                            filters: [{ name: "Image", extensions: ["png", "jpg", "jpeg", "webp", "gif"] }],
+                          })
+                          if (typeof picked === "string") {
+                            await setSetting("pagePatternPath", picked)
+                          }
+                        })
+                      }
+                    >
+                      <ImageIcon /> Choose
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="rounded-full"
+                      disabled={!settings.pagePatternPath}
+                      onClick={() => run(() => setSetting("pagePatternPath", ""))}
+                    >
+                      <RotateCcw /> Reset
+                    </Button>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-4">
+                  <div>
+                    <div className="text-sm font-medium">Paper grain</div>
+                    <div className="text-xs text-muted-foreground">
+                      Book-texture noise over the reading page ({settings.pageGrain}%)
+                    </div>
+                  </div>
+                  <div className="flex w-56 items-center gap-3">
+                    <Slider
+                      min={0}
+                      max={100}
+                      step={5}
+                      value={[settings.pageGrain]}
+                      onValueChange={([v]) => run(() => setSetting("pageGrain", String(v)))}
+                    />
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-4">
+                  <div>
+                    <div className="text-sm font-medium">Highlight opacity</div>
+                    <div className="text-xs text-muted-foreground">
+                      Karaoke highlight strength ({settings.highlightOpacity}%)
+                    </div>
+                  </div>
+                  <div className="flex w-56 items-center gap-3">
+                    <Slider
+                      min={5}
+                      max={100}
+                      step={5}
+                      value={[settings.highlightOpacity]}
+                      onValueChange={([v]) => run(() => setSetting("highlightOpacity", String(v)))}
+                    />
+                  </div>
+                </div>
               </CardContent>
             </Card>
             <ResetRow
               onReset={() => {
                 setTheme("system")
-                resetTab({ themeColor: "", pageBgLight: "", pageBgDark: "" })
+                resetTab({
+                  themeColor: "",
+                  pageBgLight: "",
+                  pageBgDark: "",
+                  pagePatternPath: "",
+                  pageGrain: "0",
+                  highlightOpacity: "45",
+                })
               }}
             />
             </>
@@ -485,14 +568,6 @@ export function SettingsView() {
                   >
                     <FolderOpen /> Open data folder
                   </Button>
-                </div>
-                <div className="flex items-center justify-between gap-4">
-                  <div>
-                    <div className="text-sm font-medium">Kokoro-82M TTS engine</div>
-                    <div className="text-xs text-muted-foreground">
-                      {modelReady ? "Installed and ready (Python engine)" : "Not installed yet"}
-                    </div>
-                  </div>
                 </div>
               </CardContent>
             </Card>

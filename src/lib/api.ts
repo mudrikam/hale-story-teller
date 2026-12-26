@@ -87,6 +87,12 @@ export interface Settings {
   /** Reader page paper background per theme (hex) - empty string = theme default. */
   pageBgLight: string;
   pageBgDark: string;
+  /** Optional pattern image (absolute path) drawn over the reading paper. */
+  pagePatternPath: string;
+  /** Grain overlay amount 0-100 (simulates book paper texture). */
+  pageGrain: number;
+  /** Karaoke highlight opacity 5-100 for the custom theme color. */
+  highlightOpacity: number;
 }
 
 export interface ModelCard {

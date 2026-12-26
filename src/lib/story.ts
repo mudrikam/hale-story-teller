@@ -41,6 +41,9 @@ export const DEFAULT_SETTINGS = {
   themeColor: "",
   pageBgLight: "",
   pageBgDark: "",
+  pagePatternPath: "",
+  pageGrain: 0,
+  highlightOpacity: 45,
 };
 
 /** Karaoke highlight granularity options. */
