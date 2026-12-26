@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from "react"
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { ChevronLeft, ChevronRight, ClipboardPaste, Copy, LoaderCircle, Pause, Play, Plus, RefreshCw, SkipBack, Trash2, Volume2, VolumeX, Zap } from "lucide-react"
 import { convertFileSrc } from "@tauri-apps/api/core"
 import { cn } from "@/lib/utils"
@@ -117,6 +117,7 @@ export function ReaderView({
     const tick = () => {
       const a = audioRef.current
       if (a) setTime(a.currentTime)
+      positionOverlayRef.current()
       raf = requestAnimationFrame(tick)
     }
     raf = requestAnimationFrame(tick)
@@ -283,6 +284,29 @@ export function ReaderView({
   }, [page, words, sentences, settings.readerHighlight])
 
   const active = useMemo(() => activeUnit(displayUnits, time), [displayUnits, time])
+
+  // Sliding highlight (word mode): one overlay element glides behind the active
+  // word, sized to its measured rect - never blinking off between words.
+  const overlayRef = useRef<HTMLDivElement | null>(null)
+  const activeRef = useRef(-1)
+  activeRef.current = active
+  const positionOverlay = useCallback(() => {
+    if (settings.readerHighlight !== "word" || activeRef.current < 0) return
+    const el = document.getElementById(`sent-${activeRef.current}`)
+    const ov = overlayRef.current
+    if (!el || !ov) return
+    ov.style.transform = `translate(${el.offsetLeft}px, ${el.offsetTop}px)`
+    ov.style.width = `${el.offsetWidth}px`
+    ov.style.height = `${el.offsetHeight}px`
+    ov.style.opacity = "1"
+  }, [settings.readerHighlight])
+  const positionOverlayRef = useRef(positionOverlay)
+  positionOverlayRef.current = positionOverlay
+
+  // Reposition on seek / page change / mode change; the rAF loop covers playback.
+  useEffect(() => {
+    positionOverlayRef.current()
+  }, [active, ready])
 
   // Autoscroll active sentence to center while playing.
   useEffect(() => {
@@ -560,13 +584,22 @@ export function ReaderView({
       </div>
 
       {ready ? (
-        <div className="flex-1 overflow-y-auto px-6 py-10 sm:px-14">
-          <p
-            className="mx-auto max-w-[680px] whitespace-pre-wrap text-justify text-foreground/90"
-            style={{
-              fontFamily: readerFontStack,
-              fontSize: settings.readerFontSize,
-              lineHeight: settings.readerLineHeight,
+        <div className="relative flex-1 overflow-y-auto px-6 py-10 sm:px-14">
+          <div className="relative mx-auto max-w-[680px]">
+            {settings.readerHighlight === "word" && (
+              <div
+                ref={overlayRef}
+                aria-hidden
+                className="pointer-events-none absolute z-[-1] rounded bg-yellow-200 opacity-0 dark:bg-yellow-300/25"
+                style={{ transition: "transform 110ms ease-out, width 110ms ease-out, height 110ms ease-out, opacity 150ms ease-out" }}
+              />
+            )}
+            <p
+              className="whitespace-pre-wrap text-justify text-foreground/90"
+              style={{
+                fontFamily: readerFontStack,
+                fontSize: settings.readerFontSize,
+                lineHeight: settings.readerLineHeight,
               letterSpacing: `${settings.readerLetterSpacing}px`,
             }}
           >
@@ -579,7 +612,10 @@ export function ReaderView({
                   id={`sent-${seg.unit}`}
                   className={cn(
                     "rounded px-0.5 transition-colors",
-                    seg.unit === active &&
+                    // Word mode draws its highlight as a sliding overlay; the
+                    // span keeps only its padding. Sentence mode keeps span colors.
+                    settings.readerHighlight !== "word" &&
+                      seg.unit === active &&
                       "bg-yellow-200 text-foreground dark:bg-yellow-300/25 dark:text-foreground",
                   )}
                 >
@@ -587,7 +623,8 @@ export function ReaderView({
                 </span>
               ),
             )}
-          </p>
+            </p>
+          </div>
         </div>
       ) : (
         <div className="flex-1 overflow-y-auto px-6 py-10">

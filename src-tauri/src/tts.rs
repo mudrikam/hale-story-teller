@@ -291,15 +291,6 @@ pub fn spawn_server_root(root: &Path) -> Result<u32, String> {
     Ok(pid)
 }
 
-fn data_root(state: &crate::commands::AppState) -> Result<PathBuf, String> {
-    state
-        .data_root
-        .lock()
-        .map_err(|e| e.to_string())?
-        .clone()
-        .ok_or_else(|| "Data folder is not configured.".to_string())
-}
-
 /// True when something is listening on the engine port.
 pub fn server_up() -> bool {
     std::net::TcpStream::connect(("127.0.0.1", TTS_PORT)).is_ok()
