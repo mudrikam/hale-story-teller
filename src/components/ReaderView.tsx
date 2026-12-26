@@ -750,19 +750,8 @@ export function ReaderView({
       </div>
 
       {ready ? (
-        <div className="relative flex-1 overflow-y-auto px-6 py-10 sm:px-14" style={paperStyle}>
-          {settings.pageGrain > 0 && (
-            <div
-              aria-hidden
-              className="pointer-events-none absolute inset-0 z-0"
-              style={{
-                backgroundImage:
-                  "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E\")",
-                opacity: (settings.pageGrain / 100) * 0.18,
-                mixBlendMode: "multiply",
-              }}
-            />
-          )}
+        <div className="relative flex-1 min-h-0">
+          <div className="h-full overflow-y-auto px-6 py-10 sm:px-14" style={paperStyle}>
           <div className="relative isolate mx-auto max-w-[680px]">
             {settings.readerHighlight === "word" && (
               <div
@@ -803,13 +792,11 @@ export function ReaderView({
             )}
             </p>
           </div>
-        </div>
-      ) : (
-        <div className="relative flex-1 overflow-y-auto px-6 py-10" style={paperStyle}>
+          </div>
           {settings.pageGrain > 0 && (
             <div
               aria-hidden
-              className="pointer-events-none absolute inset-0 z-0"
+              className="pointer-events-none absolute inset-0 z-10"
               style={{
                 backgroundImage:
                   "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E\")",
@@ -818,7 +805,10 @@ export function ReaderView({
               }}
             />
           )}
-          <div className="mx-auto max-w-[680px]">
+        </div>
+      ) : (
+        <div className="relative flex-1 min-h-0">
+          <div className="h-full overflow-y-auto px-6 py-10" style={paperStyle}>
             {!draft.trim() && !editing ? (
               <div className="mt-20 text-center">
                 <p className="font-serif text-base italic text-muted-foreground/80">
@@ -877,6 +867,18 @@ export function ReaderView({
               </p>
             )}
           </div>
+          {settings.pageGrain > 0 && (
+            <div
+              aria-hidden
+              className="pointer-events-none absolute inset-0 z-10"
+              style={{
+                backgroundImage:
+                  "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E\")",
+                opacity: (settings.pageGrain / 100) * 0.18,
+                mixBlendMode: "multiply",
+              }}
+            />
+          )}
         </div>
       )}
 
