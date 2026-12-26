@@ -9,6 +9,7 @@ import { ReaderView } from "@/components/ReaderView"
 import { SearchView } from "@/components/SearchView"
 import { SettingsView } from "@/components/SettingsView"
 import { SetupWizard } from "@/components/SetupWizard"
+import { MiniPlayerBar, PlayerProvider } from "@/lib/player"
 import { useLibrary } from "@/lib/store"
 import type { View } from "@/lib/nav"
 
@@ -39,22 +40,25 @@ function Shell() {
 
   return (
     <TooltipProvider>
-      <SidebarProvider open={sidebarOpen} onOpenChange={setSidebarOpenPersisted}>
-        <AppSidebar view={view} navigate={navigate} />
-        <SidebarInset className="flex h-svh min-h-0 flex-col overflow-hidden">
-          <main className="min-h-0 flex-1 overflow-hidden">
-            {view.name === "home" && <HomeView navigate={navigate} />}
-            {view.name === "book" && (
-              <BookView bookId={view.bookId} navigate={navigate} />
-            )}
-            {view.name === "reader" && (
-              <ReaderView key={view.pageId} view={view} navigate={navigate} />
-            )}
-            {view.name === "search" && <SearchView navigate={navigate} />}
-            {view.name === "settings" && <SettingsView />}
-          </main>
-        </SidebarInset>
-      </SidebarProvider>
+      <PlayerProvider>
+        <SidebarProvider open={sidebarOpen} onOpenChange={setSidebarOpenPersisted}>
+          <AppSidebar view={view} navigate={navigate} />
+          <SidebarInset className="flex h-svh min-h-0 flex-col overflow-hidden">
+            <main className="min-h-0 flex-1 overflow-hidden">
+              {view.name === "home" && <HomeView navigate={navigate} />}
+              {view.name === "book" && (
+                <BookView bookId={view.bookId} navigate={navigate} />
+              )}
+              {view.name === "reader" && (
+                <ReaderView key={view.pageId} view={view} navigate={navigate} />
+              )}
+              {view.name === "search" && <SearchView navigate={navigate} />}
+              {view.name === "settings" && <SettingsView />}
+            </main>
+            {view.name !== "reader" && <MiniPlayerBar navigate={navigate} />}
+          </SidebarInset>
+        </SidebarProvider>
+      </PlayerProvider>
     </TooltipProvider>
   )
 }

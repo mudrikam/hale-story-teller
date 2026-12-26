@@ -10,6 +10,7 @@ import { BookCover } from "@/components/BookCover"
 import { Hint, InlineRename } from "@/components/inline"
 import { ErrorDialog } from "@/components/dialogs"
 import { PromptDialog } from "@/components/PromptDialog"
+import { usePlayer } from "@/lib/player"
 import { useLibrary } from "@/lib/store"
 import { activeUnit, fmtTime, READER_FONTS } from "@/lib/story"
 import type { SentenceUnit } from "@/lib/store"
@@ -41,21 +42,21 @@ export function ReaderView({
     getSentences,
     refresh,
   } = useLibrary()
+  const player = usePlayer()
   const book = books.find((b) => b.id === view.bookId)
   const chapter = chapters.find((c) => c.id === view.chapterId)
   const page = pages.find((p) => p.id === view.pageId)
 
-  const audioRef = useRef<HTMLAudioElement | null>(null)
   const resumePos = useRef(0)
+  /** The audio file the global player currently points at (dedupe reloads). */
+  const loadedPathRef = useRef("")
+  /** Where a Regenerate should resume on the fresh file (no auto-play). */
+  const regenResumeRef = useRef(0)
   const goNextRef = useRef<() => void>(() => {})
   const autoAdvanceRef = useRef<() => void>(() => {})
   const [words, setWords] = useState<Word[]>([])
   const [time, setTime] = useState(0)
-  const [audioDuration, setAudioDuration] = useState(0)
-  const [playing, setPlaying] = useState(false)
   const [generating, setGenerating] = useState(false)
-  const [volume, setVolume] = useState(1)
-  const [muted, setMuted] = useState(false)
   const [genProgress, setGenProgress] = useState("")
   /** Audio file on disk vanished (status ready but load failed) -> fall back to Generate. */
   const [audioMissing, setAudioMissing] = useState(false)
@@ -71,7 +72,11 @@ export function ReaderView({
   const [promptOpen, setPromptOpen] = useState(false)
 
   const ready = page?.status === "ready" && !!page.audio_path && !audioMissing
-  const duration = audioDuration || (words.length ? words[words.length - 1].end : 0) || page?.duration || 0
+  const duration =
+    Math.max(player.duration, 0) ||
+    (words.length ? words[words.length - 1].end : 0) ||
+    page?.duration ||
+    0
 
   // Missing node (deleted while open) -> leave the reader.
   useEffect(() => {
@@ -93,8 +98,7 @@ export function ReaderView({
     setDraft((prev) => (prev === page.text ? prev : page.text))
   }, [page, editing, draft])
 
-  // Consume cross-navigation intent on mount: play a generated page, or
-  // auto-generate a draft page with text (then auto-play via wantPlay).
+  // Cross-navigation intent: play a generated page, or auto-generate a draft.
   useEffect(() => {
     if (pendingAuto === "play") {
       pendingAuto = null
@@ -107,35 +111,38 @@ export function ReaderView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // Start playback as soon as audio is ready and playback was requested.
+  // The global player owns the audio element: when this page's audio file is
+  // (re)loaded, point the player at it. wantPlay decides autoplay; the ref stores
+  // where a regenerate should resume. Same path = no reload (playback continues).
   useEffect(() => {
-    if (!ready || !wantPlay) return
+    if (!ready || !page?.audio_path || !book) return
+    if (loadedPathRef.current === page.audio_path) return
+    loadedPathRef.current = page.audio_path
+    const autoplay = wantPlay
     setWantPlay(false)
-    audioRef.current?.play().catch((err: unknown) => setError(String(err)))
-  }, [ready, wantPlay])
-
-  // Apply player volume to the audio element (media props are not reactive in React).
-  useEffect(() => {
-    if (audioRef.current) {
-      audioRef.current.volume = muted ? 0 : volume
-      audioRef.current.muted = muted
-    }
-  }, [volume, muted, ready])
+    const at = autoplay ? 0 : regenResumeRef.current || resumePos.current
+    regenResumeRef.current = 0
+    player.load(
+      { bookId: book.id, pageId: page.id, chapterId: chapter?.id ?? 0, title: page.title, bookTitle: book.title },
+      page.audio_path,
+      { autoplay, at },
+    )
+  }, [page?.id, page?.audio_path, ready])
 
   // Smooth karaoke tracking: `timeupdate` fires only ~4x/s (short words get skipped),
   // so while playing we sample currentTime every animation frame instead.
   useEffect(() => {
-    if (!playing) return
+    if (!player.playing) return
     let raf = 0
     const tick = () => {
-      const a = audioRef.current
+      const a = player.el()
       if (a) setTime(a.currentTime)
       positionOverlayRef.current()
       raf = requestAnimationFrame(tick)
     }
     raf = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(raf)
-  }, [playing])
+  }, [player.playing, player])
 
   const readerFontStack = READER_FONTS[settings.readerFontFamily]?.stack ?? READER_FONTS.georgia.stack
 
@@ -198,7 +205,10 @@ export function ReaderView({
       .then((progress) => {
         if (live && progress && progress.page_id === page.id) {
           resumePos.current = progress.position
-          if (audioRef.current) audioRef.current.currentTime = progress.position
+          const a = player.el()
+          if (a && loadedPathRef.current === page.audio_path) {
+            a.currentTime = progress.position
+          }
           setTime(progress.position)
         }
       })
@@ -223,26 +233,7 @@ export function ReaderView({
     return () => clearTimeout(t)
   }, [draft, page, ready, updatePageText])
 
-  // Autosave playback position every 2s while playing.
-  useEffect(() => {
-    if (!chapter || !page || !playing) return
-    const iv = setInterval(() => {
-      const t = audioRef.current?.currentTime
-      if (t != null) api.saveProgress(chapter.id, page.id, t).catch(() => {})
-    }, 2000)
-    return () => clearInterval(iv)
-  }, [chapter, page, playing])
-
-  // Save position once more when leaving the reader.
-  useEffect(() => {
-    return () => {
-      const t = audioRef.current?.currentTime
-      if (chapter && page && t != null) {
-        api.saveProgress(chapter.id, page.id, t).catch(() => {})
-      }
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [view.pageId])
+  // Playback position is saved every 2s by the global player while playing.
 
   // Highlight granularity: the engine returns REAL per-word timestamps plus
   // pre-grouped sentence units (computed server-side from the same timings).
@@ -321,13 +312,27 @@ export function ReaderView({
     positionOverlayRef.current()
   }, [active, ready])
 
+  // Register global-player hooks while the reader is open: auto-advance at the
+  // end of audio, and the missing-file fallback (status ready but file gone).
+  useEffect(() => {
+    player.onEnded(() => autoAdvanceRef.current())
+    player.onError((msg) => {
+      setAudioMissing(true)
+      setError(msg)
+    })
+    return () => {
+      player.onEnded(null)
+      player.onError(null)
+    }
+  }, [player])
+
   // Autoscroll active sentence to center while playing.
   useEffect(() => {
-    if (!playing || active < 0) return
+    if (!player.playing || active < 0) return
     document
       .getElementById(`sent-${active}`)
       ?.scrollIntoView({ block: "center", behavior: "smooth" })
-  }, [active, playing])
+  }, [active, player.playing])
 
   // Flat page list for prev/next navigation.
   const flat = useMemo(() => {
@@ -408,8 +413,12 @@ export function ReaderView({
   const generate = async (autoPlay = true) => {
     if (!book || !chapter || !page || !dataRoot) return
     const text = !ready && draftDirty.current ? draft : page.text
-    // Regenerate keeps the listening position (no auto-play, no jump back to 0).
-    const resumeAt = autoPlay ? 0 : audioRef.current?.currentTime ?? 0
+    // Regenerate keeps the listening position on the fresh file (no auto-play):
+    // the load effect consumes regenResumeRef when the new audio_path lands.
+    if (!autoPlay) {
+      const a = player.el()
+      regenResumeRef.current = a?.currentTime ?? 0
+    }
     try {
       if (!text.trim()) {
         throw new Error("Page text is empty. Paste a story before generating.")
@@ -438,12 +447,8 @@ export function ReaderView({
       setWords(units)
       setAudioMissing(false)
       await refresh()
-      // Regenerate: restore the listening position on the fresh file, paused.
-      const audioEl = audioRef.current
-      if (!autoPlay && resumeAt > 0 && audioEl) {
-        audioEl.pause()
-        audioEl.currentTime = resumeAt
-      }
+      // Position restore (regenerate) is handled by the player load effect via
+      // regenResumeRef; no manual element pokes here.
     } catch (err) {
       setWantPlay(false)
       setError(err instanceof Error ? err.message : String(err))
@@ -464,17 +469,11 @@ export function ReaderView({
     toastTimer.current = setTimeout(() => setToast(""), 1400)
   }
 
-  const togglePlay = () => {
-    const audio = audioRef.current
-    if (!audio) return
-    if (audio.paused) audio.play().catch((err: unknown) => setError(String(err)))
-    else audio.pause()
-  }
+  const togglePlay = () => player.toggle()
 
   const seek = (t: number) => {
-    const audio = audioRef.current
     setTime(t)
-    if (audio) audio.currentTime = t
+    player.seek(t)
   }
 
   if (!book || !chapter || !page) return null
@@ -602,6 +601,11 @@ export function ReaderView({
               onClick={() => setPromptOpen(true)}
             >
               <Tag />
+            </Button>
+          </Hint>
+          <Hint label="Copy page text">
+            <Button variant="ghost" size="icon" className="rounded-full" onClick={copy}>
+              <Copy />
             </Button>
           </Hint>
           <div className="mx-1 h-5 w-px shrink-0 bg-border" />
@@ -755,13 +759,13 @@ export function ReaderView({
                 <SkipBack />
               </Button>
             </Hint>
-            <Hint label={playing ? "Pause" : "Play"}>
+            <Hint label={player.playing ? "Pause" : "Play"}>
               <Button
                 size="icon"
                 className="size-10 rounded-full"
                 onClick={togglePlay}
               >
-                {playing ? <Pause /> : <Play />}
+                {player.playing ? <Pause /> : <Play />}
               </Button>
             </Hint>
             <Hint label="Next page">
@@ -790,14 +794,14 @@ export function ReaderView({
                 {genProgress}
               </span>
             )}
-            <Hint label={muted ? "Unmute" : "Mute"}>
+            <Hint label={player.muted ? "Unmute" : "Mute"}>
               <Button
                 variant="ghost"
                 size="icon"
                 className="rounded-full"
-                onClick={() => setMuted((m) => !m)}
+                onClick={() => player.setMuted(!player.muted)}
               >
-                {muted ? <VolumeX /> : <Volume2 />}
+                {player.muted ? <VolumeX /> : <Volume2 />}
               </Button>
             </Hint>
             <div className="w-20 shrink-0">
@@ -805,23 +809,13 @@ export function ReaderView({
                 min={0}
                 max={1}
                 step={0.05}
-                value={[muted ? 0 : volume]}
+                value={[player.muted ? 0 : player.volume]}
                 onValueChange={([v]) => {
-                  setMuted(false)
-                  setVolume(v)
+                  player.setMuted(false)
+                  player.setVolume(v)
                 }}
               />
             </div>
-            <Hint label="Copy page text">
-              <Button
-                variant="ghost"
-                size="icon"
-                className="rounded-full"
-                onClick={copy}
-              >
-                <Copy />
-              </Button>
-            </Hint>
             <Hint label="Regenerate audio">
               <Button
                 variant="ghost"
@@ -837,31 +831,6 @@ export function ReaderView({
                 {generating ? <LoaderCircle className="animate-spin" /> : <RefreshCw />}
               </Button>
             </Hint>
-            <audio
-              ref={audioRef}
-              src={convertFileSrc(page.audio_path as string)}
-              preload="metadata"
-              onLoadedMetadata={(e) => {
-                const el = e.currentTarget
-                setAudioDuration(el.duration || 0)
-                if (resumePos.current > 0) {
-                  el.currentTime = resumePos.current
-                  setTime(resumePos.current)
-                }
-              }}
-              onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
-              onPlay={() => setPlaying(true)}
-              onPause={() => setPlaying(false)}
-              onEnded={() => {
-                setPlaying(false)
-                autoAdvanceRef.current()
-              }}
-              onError={() => {
-                // File gone from disk: treat the page as un-narrated (Generate bar returns).
-                setAudioMissing(true)
-                setError(`Audio file not found: ${page.audio_path ?? "(missing audio path)"}`)
-              }}
-            />
           </>
         ) : (
           <>
