@@ -329,6 +329,48 @@ export function PlayerBar({
             0:00 / 0:00
           </span>
         </>
+      ) : gen?.mode === "generate" ? (
+        <>
+          {/* Draft page: the proper Generate bar (old design) instead of a lone
+              icon in the playback row - clicking a disabled zap icon read as
+              "Generate is broken". */}
+          <Hint label="Back to page">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="rounded-full"
+              onClick={() =>
+                navigate({
+                  name: "reader",
+                  bookId: page.bookId,
+                  chapterId: page.chapterId,
+                  pageId: page.pageId,
+                })
+              }
+            >
+              <BookOpen />
+            </Button>
+          </Hint>
+          <Hint label={gen.hint ?? "Generate audio"}>
+            <Button
+              size="lg"
+              className="h-10 gap-2 rounded-full px-6"
+              disabled={gen.generating || gen.disabled}
+              onClick={gen.run}
+            >
+              {gen.generating ? <LoaderCircle className="animate-spin" /> : <Zap />} Generate
+            </Button>
+          </Hint>
+          {gen.generating && gen.progress && (
+            <span className="truncate text-xs text-muted-foreground">{gen.progress}</span>
+          )}
+          {gen.disabled && gen.hint && !gen.generating && (
+            <span className="ml-auto shrink-0 text-xs text-muted-foreground">{gen.hint}</span>
+          )}
+          <span className="ml-auto shrink-0 text-xs tabular-nums text-muted-foreground">
+            0:00 / 0:00
+          </span>
+        </>
       ) : (
         <>
           <Hint label="Back to page">
