@@ -593,11 +593,25 @@ export function ReaderView({
 
   // Custom theme colors: highlight var feeds both the sliding overlay and the
   // sentence spans; paper colors the reading page per resolved theme.
-  const hlColor = settings.readerHighlightColor || undefined
+  // Dark theme renders the picked color TRANSLUCENT ("tipis") - the settings
+  // swatches always show the solid color itself.
+  const hexA = (hex: string, a: number) => {
+    const h = hex.replace("#", "")
+    const n = parseInt(h.length === 3 ? [...h].map((c) => c + c).join("") : h, 16)
+    return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${a})`
+  }
+  const hlColor = settings.readerHighlightColor
+  const hlVar = hlColor
+    ? resolvedTheme === "dark"
+      ? hexA(hlColor, 0.3)
+      : hlColor
+    : resolvedTheme === "dark"
+      ? "rgba(253, 224, 71, 0.25)"
+      : "#fef08a"
   const paper = resolvedTheme === "dark" ? settings.pageBgDark : settings.pageBgLight
   const readerStyle = {
     ...(paper ? { background: paper } : {}),
-    ...(hlColor ? { "--hst-hl": hlColor } : {}),
+    ...{ "--hst-hl": hlVar },
   } as React.CSSProperties
 
   return (
@@ -735,7 +749,7 @@ export function ReaderView({
               <div
                 ref={overlayRef}
                 aria-hidden
-                className="pointer-events-none absolute z-[-1] rounded bg-[var(--hst-hl,#fef08a)] opacity-0 dark:bg-[var(--hst-hl,#fde047)]"
+                className="pointer-events-none absolute z-[-1] rounded bg-[var(--hst-hl)] opacity-0"
                 style={{ transition: "transform 110ms ease-out, width 110ms ease-out, height 110ms ease-out, opacity 150ms ease-out" }}
               />
             )}
@@ -761,7 +775,7 @@ export function ReaderView({
                     // span keeps only its padding. Sentence mode keeps span colors.
                     settings.readerHighlight !== "word" &&
                       seg.unit === active &&
-                      "bg-[var(--hst-hl,#fef08a)] text-foreground dark:bg-[var(--hst-hl,#fde047)] dark:text-foreground",
+                      "bg-[var(--hst-hl)] text-foreground",
                   )}
                 >
                   {seg.text}
