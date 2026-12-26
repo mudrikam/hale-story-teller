@@ -122,6 +122,7 @@ fn disk_bytes(root: &Path, disk_paths: &[String]) -> u64 {
 
 /// List every enabled card joined with its install state.
 pub fn list_cards(conn: &Connection, root: &Path) -> Result<Vec<CardRow>, String> {
+    sync_state_from_disk(conn, root);
     let mut stmt = conn
         .prepare(&format!(
             "SELECT {CARD_COLS} FROM model_cards c \
@@ -190,6 +191,22 @@ fn is_ready(conn: &Connection, slug: &str) -> bool {
     })
     .map(|s| s == "ready")
     .unwrap_or(false)
+}
+
+/// Cards whose files already exist on disk (pre-manager installs) become Ready on first list,
+/// so the UI tells the truth for engines provisioned before this feature shipped.
+fn sync_state_from_disk(conn: &Connection, root: &Path) {
+    if !tts::engine_ready(root) {
+        return;
+    }
+    for slug in ["python-torch-cuda", "kokoro-82m-tts"] {
+        if !is_ready(conn, slug) {
+            let version: String = conn
+                .query_row("SELECT version FROM model_cards WHERE slug = ?1", [slug], |r| r.get(0))
+                .unwrap_or_default();
+            set_state(conn, slug, "ready", &version, "");
+        }
+    }
 }
 
 fn step_id(step: &Value) -> &str {
