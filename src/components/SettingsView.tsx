@@ -9,7 +9,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrig
 import { Slider } from "@/components/ui/slider"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
-import { ErrorDialog } from "@/components/dialogs"
+import { ErrorDialog, LibrarySwitchDialog, type SwitchDialogState } from "@/components/dialogs"
 import { ModelsSection } from "@/components/ModelsSection"
 import { useLibrary } from "@/lib/store"
 import { useTheme, type Theme } from "@/lib/theme"
@@ -37,6 +37,7 @@ export function SettingsView() {
   const { theme, setTheme, resolvedTheme } = useTheme()
   const [error, setError] = useState<string | null>(null)
   const [libs, setLibs] = useState<AppConfig | null>(null)
+  const [switchState, setSwitchState] = useState<SwitchDialogState | null>(null)
   const [engineRootInfo, setEngineRootInfo] = useState<string | null>(null)
   const [mcpInfo, setMcpInfo] = useState<{
     running: boolean
@@ -730,12 +731,20 @@ export function SettingsView() {
                                 variant="outline"
                                 size="sm"
                                 className="rounded-full"
-                                onClick={() =>
+                                onClick={() => {
+                                  setSwitchState({ phase: "switching", name: lib.name, path: lib.path, mcp: null })
                                   run(async () => {
                                     await switchLibrary(lib.id)
-                                    setLibs(await api.getAppConfig())
+                                    setSwitchState((s) => (s ? { ...s, phase: "reloading" } : s))
+                                    const info = await api.getMcpInfo()
+                                    setSwitchState({
+                                      phase: "done",
+                                      name: lib.name,
+                                      path: lib.path,
+                                      mcp: info.running ? `restarted on port ${info.port}` : null,
+                                    })
                                   })
-                                }
+                                }}
                               >
                                 Activate
                               </Button>
@@ -799,6 +808,14 @@ export function SettingsView() {
               </Card>
             </>
           )}
+
+          <LibrarySwitchDialog
+            state={switchState}
+            onDone={() => {
+              setSwitchState(null)
+              api.getAppConfig().then(setLibs).catch(() => {})
+            }}
+          />
 
           {tab === "integrations" && (
             <Card>

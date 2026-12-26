@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Check, FolderOpen, Loader2 } from "lucide-react"
+import { cn } from "@/lib/utils"
 import { revealItemInDir } from "@tauri-apps/plugin-opener"
 
 /** Persistent pill while a zip export is running - a silent multi-second job reads as a crash. */
@@ -319,6 +320,80 @@ export function CharacterDialog({
           </Button>
           <Button className="rounded-full" disabled={!draft.name.trim()} onClick={save}>
             Save
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+/** Live status of a library switch, published by SettingsView while it runs. */
+export interface SwitchDialogState {
+  phase: "switching" | "reloading" | "done"
+  name: string
+  path: string
+  mcp: string | null
+}
+
+const SWITCH_STEPS = [
+  "Stop playback services",
+  "Open the library database",
+  "Reload the app data",
+  "Restart the MCP server",
+] as const
+
+export function LibrarySwitchDialog({
+  state,
+  onDone,
+}: {
+  state: SwitchDialogState | null
+  onDone: () => void
+}) {
+  const open = !!state
+  const idx = state
+    ? state.phase === "switching"
+      ? 1
+      : state.phase === "reloading"
+        ? 2
+        : 4
+    : 0
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && state?.phase === "done" && onDone()}>
+      <DialogContent className="max-w-md" showCloseButton={state?.phase === "done"}>
+        <DialogHeader>
+          <DialogTitle>Activating library</DialogTitle>
+          <DialogDescription>
+            {state ? `${state.name} - ${state.path}` : ""}
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-2.5 py-1">
+          {SWITCH_STEPS.map((step, i) => {
+            const done = state ? i < idx : false
+            const running = state ? i === idx - 0 && idx < 4 : false
+            return (
+              <div key={step} className="flex items-center gap-2.5 text-sm">
+                {done ? (
+                  <Check className="size-4 text-green-600 dark:text-green-400" />
+                ) : running ? (
+                  <Loader2 className="size-4 animate-spin text-muted-foreground" />
+                ) : (
+                  <span className="grid size-4 place-items-center">
+                    <span className="size-1.5 rounded-full bg-muted-foreground/40" />
+                  </span>
+                )}
+                <span className={cn(!done && !running ? "text-muted-foreground" : "")}>{step}</span>
+              </div>
+            )
+          })}
+        </div>
+        {state?.phase === "done" && (
+          <div className="rounded-md bg-muted p-3 text-xs text-muted-foreground">
+            MCP server: {state.mcp ?? "not enabled in this library"}
+          </div>
+        )}
+        <DialogFooter>
+          <Button className="rounded-full" disabled={state?.phase !== "done"} onClick={onDone}>
+            Done
           </Button>
         </DialogFooter>
       </DialogContent>
