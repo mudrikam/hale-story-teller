@@ -110,6 +110,17 @@ const CARD_COLS: &str = "c.slug, c.title, c.subtitle, c.kind, c.version, c.size_
 /// model_state (persisted), never from a synchronous disk walk.
 pub fn list_cards(conn: &Connection, root: &Path) -> Result<Vec<CardRow>, String> {
     sync_state_from_disk(conn, root);
+    // An "installing" row that survived an app restart is an interrupted install:
+    // nothing runs in this session yet (INSTALLING starts false), so surface it
+    // as an error with the repair path (Reinstall) instead of a hung progress bar.
+    if !INSTALLING.load(std::sync::atomic::Ordering::SeqCst) {
+        let _ = conn.execute(
+            "UPDATE model_state SET status = 'error', \
+                 error = 'Install was interrupted (app closed mid-install). Reinstall to repair.' \
+             WHERE status = 'installing'",
+            [],
+        );
+    }
     let mut stmt = conn
         .prepare(&format!(
             "SELECT {CARD_COLS} FROM model_cards c \

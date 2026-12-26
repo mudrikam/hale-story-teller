@@ -148,14 +148,14 @@ export function ModelsSection() {
                     <Download /> Install
                   </Button>
                 )}
-                {ready && !running && (
+                {(ready || failed) && !running && (
                   <Button
                     variant="outline"
                     size="sm"
                     className="rounded-full"
                     onClick={() => act(() => api.modelReinstall(c.slug))}
                   >
-                    <RefreshCw /> Reinstall
+                    <RefreshCw /> {failed ? "Repair (reinstall)" : "Reinstall"}
                   </Button>
                 )}
                 <Button
