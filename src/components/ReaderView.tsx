@@ -420,7 +420,12 @@ export function ReaderView({
         )
       },
     })
-    return () => player.setGen(null)
+    return () => {
+      // The cleanup nulls the published state; a later re-run with the SAME key
+      // must still re-publish, or the Regenerate button disappears forever.
+      lastGenPub.current = ""
+      player.setGen(null)
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [generating, genProgress, modelReady, ready, audioMissing, page?.id, draft, page?.text])
 
