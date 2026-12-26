@@ -1,5 +1,5 @@
 import { useRef, useState } from "react"
-import { ChevronRight, Home, Moon, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings, Sun } from "lucide-react"
+import { ChevronRight, BookOpen, FileText, Home, Moon, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings, Sun } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useTheme } from "@/lib/theme"
 import { Button } from "@/components/ui/button"
@@ -187,14 +187,14 @@ export function AppSidebar({
       <SidebarContent>
         <SidebarGroup>
           <SidebarGroupContent>
-            <SidebarMenu>
+            <SidebarMenu className="gap-1">
               {menu.map((m) => (
                 <SidebarMenuItem key={m.label}>
                   <button
                     type="button"
                     onClick={m.go}
                     className={cn(
-                      "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-accent",
+                      "flex w-full items-center gap-2 rounded-md px-2 py-2 text-sm hover:bg-accent",
                       m.active && "bg-accent font-medium",
                     )}
                   >
@@ -206,7 +206,7 @@ export function AppSidebar({
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
-        <SidebarGroup>
+        <SidebarGroup className="mt-1">
           <SidebarGroupLabel>Books</SidebarGroupLabel>
           <Hint label="New Book">
             <SidebarGroupAction onClick={() => setNewBookOpen(true)} className="group-data-[collapsible=icon]:hidden">
@@ -215,7 +215,7 @@ export function AppSidebar({
             </SidebarGroupAction>
           </Hint>
           <SidebarGroupContent>
-            <SidebarMenu>
+            <SidebarMenu className="gap-2">
               {books.map((book) => {
                 const bookChapters = chapters
                   .filter((c) => c.book_id === book.id)
@@ -246,7 +246,7 @@ export function AppSidebar({
                         </CollapsibleTrigger>
                         <div
                           className={cn(
-                            "flex w-full min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-1 hover:bg-accent",
+                            "flex w-full min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-md py-1.5 pl-1.5 pr-0 hover:bg-accent",
                             isCurrent && "bg-accent/60",
                           )}
                           onClick={() => onBookClick(book)}
@@ -299,7 +299,7 @@ export function AppSidebar({
                               <SidebarMenuSubItem key={chapter.id}>
                                 <div
                                   className={cn(
-                                    "flex cursor-pointer items-center gap-2 rounded-md px-2 py-0.5 hover:bg-accent",
+                                    "flex w-full cursor-pointer items-center gap-2 rounded-md py-1 pl-2 pr-0 hover:bg-accent",
                                     chapterActive && "bg-accent/60",
                                   )}
                                   onClick={() => openChapter(book, chapter)}
@@ -326,6 +326,7 @@ export function AppSidebar({
                                     ])
                                   }
                                 >
+                                  <BookOpen className="size-3 shrink-0 text-muted-foreground" />
                                   <span className="truncate text-[13px]">{chapter.title}</span>
                                   <span className="ml-auto shrink-0 text-[10px] tabular-nums text-muted-foreground">
                                     {chapterPages.length}
@@ -334,11 +335,11 @@ export function AppSidebar({
                                 {/* Pages of an opened chapter: persists across view changes. */}
                                 {openChapters.has(chapter.id) && (
                                   <div className="ml-3 border-l pl-1">
-                                    {chapterPages.map((p) => (
+                                    {chapterPages.map((p, pi) => (
                                       <div
                                         key={p.id}
                                         className={cn(
-                                          "flex cursor-pointer items-center gap-2 rounded-md px-2 py-0.5 pl-3 text-xs hover:bg-accent",
+                                          "flex w-full cursor-pointer items-center gap-2 rounded-md py-1 pl-3 pr-0 text-xs hover:bg-accent",
                                           view.name === "reader" && view.pageId === p.id && "bg-accent/60 font-medium",
                                         )}
                                         onClick={() => openPage(book.id, chapter.id, p.id)}
@@ -361,6 +362,10 @@ export function AppSidebar({
                                           ])
                                         }
                                       >
+                                        <FileText className="size-3 shrink-0 text-muted-foreground" />
+                                        <span className="shrink-0 tabular-nums text-[10px] text-muted-foreground">
+                                          {pi + 1}
+                                        </span>
                                         <span className="truncate">
                                           <InlineRename
                                             value={p.title}

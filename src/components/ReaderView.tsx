@@ -80,6 +80,15 @@ export function ReaderView({
     setAudioMissing(false)
   }, [page?.id])
 
+  // Realtime sync: when an external writer (MCP agent) rewrites the page text,
+  // mirror the new text into the draft unless the user is editing it themselves.
+  // After a Clear, an incoming rewrite is always shown (the page is intentionally empty).
+  useEffect(() => {
+    if (!page || editing) return
+    if (draftDirty.current && draft !== "") return
+    setDraft((prev) => (prev === page.text ? prev : page.text))
+  }, [page, editing, draft])
+
   // Consume cross-navigation intent on mount: play a generated page, or
   // auto-generate a draft page with text (then auto-play via wantPlay).
   useEffect(() => {
