@@ -131,8 +131,8 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     return next;
   }, []);
 
-  const boot = useCallback(async () => {
-    setStatus("loading");
+  const boot = useCallback(async (silent = false) => {
+    if (!silent) setStatus("loading");
     try {
       const config = await api.getAppConfig();
       // Both folders are user-defined: the wizard runs until BOTH are set.
@@ -321,15 +321,15 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     [loadSettings],
   );
 
-  // Switch the active library: Rust rebinds DB+MCP, the store re-boots so every
-  // view reloads from the newly active folder.
+  // Switch the active library: Rust rebinds DB+MCP, the store re-boots SILENTLY
+  // (no global loading screen - the activation modal stays on screen).
   const switchLibrary = useCallback(
     async (id: string) => {
       await api.switchLibrary(id);
       // words/sentences caches belong to the OLD library - drop them.
       wordsCache.clear();
       sentencesCache.clear();
-      await boot();
+      await boot(true);
     },
     [boot],
   );
