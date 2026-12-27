@@ -615,12 +615,19 @@ export function ReaderView({
     segments.push({ key: 0, text: page.text, unit: -1 })
   }
 
-  // Paragraph blocks: blank lines in the text split the highlight segments into
-  // real <p> elements so prose gets a first-line indent and normal paragraph
-  // spacing instead of one sentence floating on its own line.
-  const paras: { key: number; segs: typeof segments }[] = []
+  // Paragraph blocks: blank lines split the highlight segments into real <p>
+  // blocks. Prose gets a first-line indent; single-line blocks and dialogues
+  // (leading quote or dash) stay unindented.
+  const paras: { key: number; segs: typeof segments; indent: boolean }[] = []
   if (segments.length) {
     let cur: typeof segments = []
+    const flush = () => {
+      if (!cur.length) return
+      const text = cur.map((s) => s.text).join("")
+      const isDialogue = /^\s*(?:["'“”«»]|[-]\s)/.test(text)
+      paras.push({ key: paras.length, segs: cur, indent: !isDialogue })
+      cur = []
+    }
     for (const seg of segments) {
       if (seg.unit >= 0) {
         cur.push(seg)
@@ -629,13 +636,13 @@ export function ReaderView({
       const parts = seg.text.split(/\n\s*\n/)
       parts.forEach((part, i) => {
         if (i > 0) {
-          paras.push({ key: paras.length, segs: cur })
+          flush()
           cur = []
         }
         if (part) cur.push({ ...seg, key: seg.key * 100 + i, text: part })
       })
     }
-    if (cur.length) paras.push({ key: paras.length, segs: cur })
+    flush()
   }
 
   // Karaoke highlight follows the GLOBAL theme color (not a separate setting):
