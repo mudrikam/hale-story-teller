@@ -834,12 +834,7 @@ export function ReaderView({
               {paras.map((para) => (
                 <p
                   key={para.key}
-                  className={cn(
-                    "m-0 whitespace-pre-wrap",
-                    para.indent && "indent-[1.4em]",
-                    !para.indent && "[&:not(:first-child)]:mt-[0.45em]",
-                    para.indent && "[&:not(:first-child)]:mt-[0.45em]",
-                  )}
+                  className="m-0 whitespace-pre-wrap indent-[1.4em] [&:not(:first-child)]:mt-[0.45em]"
                 >
                   {para.segs.map((seg) =>
                     seg.unit < 0 ? (
