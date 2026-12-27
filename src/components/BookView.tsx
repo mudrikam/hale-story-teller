@@ -255,9 +255,16 @@ export function BookView({
               </Button>
             </div>
           </div>
-        </div>
+          </div>
 
-        <div className="mt-12">
+          <div className="flex items-center gap-2 mt-2">
+          <span className="text-xs text-muted-foreground">Export book:</span>
+          <Button size="sm" onClick={() => runExport(book.title, () => exportBookFormatFlow(book.id, book.title, "txt"))}>TXT</Button>
+          <Button size="sm" onClick={() => runExport(book.title, () => exportBookFormatFlow(book.id, book.title, "docx"))}>DOCX</Button>
+          <Button size="sm" onClick={() => runExport(book.title, () => exportBookFormatFlow(book.id, book.title, "pdf"))}>PDF</Button>
+          </div>
+
+          <div className="mt-12">
           <h3 className="mb-4 text-sm font-semibold text-muted-foreground">Chapters</h3>
           <div className="grid grid-cols-[repeat(auto-fit,minmax(240px,1fr))] gap-4">
             {bookChapters.map((chapter) => {
