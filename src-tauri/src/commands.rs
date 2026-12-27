@@ -514,6 +514,18 @@ pub fn delete_chapter(state: State<AppState>, id: i64) -> Result<(), String> {
 }
 
 #[tauri::command]
+pub fn export_book(
+    state: State<AppState>,
+    book_id: i64,
+    format: String,
+    dest: String,
+) -> Result<String, String> {
+    with_db(&state, |c| {
+        crate::export::run(c, book_id, &format, &PathBuf::from(&dest))
+    })
+}
+
+#[tauri::command]
 pub fn add_page(
     state: State<AppState>,
     chapter_id: i64,
