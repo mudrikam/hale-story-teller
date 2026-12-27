@@ -520,9 +520,9 @@ pub fn export_book(
     format: String,
     dest: String,
 ) -> Result<String, String> {
-    with_db(&state, |c| {
-        crate::export::run(c, book_id, &format, &PathBuf::from(&dest))
-    })
+    let guard = state.db.lock().map_err(|e| e.to_string())?;
+    let conn = guard.as_ref().ok_or_else(|| DATA_ROOT_ERR.to_string())?;
+    crate::export::run(conn, book_id, &format, &PathBuf::from(&dest))
 }
 
 #[tauri::command]

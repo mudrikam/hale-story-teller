@@ -195,6 +195,8 @@ export const api = {
   exportPageZip: (pageId: number, path: string) => call<string>("export_page_zip", { pageId, path }),
   exportChapterZip: (chapterId: number, path: string) => call<string>("export_chapter_zip", { chapterId, path }),
   exportBookZip: (bookId: number, path: string) => call<string>("export_book_zip", { bookId, path }),
+  exportBook: (bookId: number, format: string, dest: string) =>
+    call<string>("export_book", { bookId, format, dest }),
   setPrompt: (entityKind: string, entityId: number, field: string, value: string) =>
     call<void>("set_prompt", { entityKind, entityId, field, value }),
   getPrompts: (entityKind: string, entityId: number) =>

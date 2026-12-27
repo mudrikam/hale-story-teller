@@ -131,6 +131,7 @@ pub fn run() {
             export::export_page_zip,
             export::export_chapter_zip,
             export::export_book_zip,
+            commands::export_book,
             models_manager::model_cards_list,
             models_manager::model_install,
             models_manager::model_delete,

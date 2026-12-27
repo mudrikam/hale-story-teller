@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { BookCover } from "@/components/BookCover"
 import { Hint, InlineRename, useContextMenu } from "@/components/inline"
-import { exportChapterZipFlow, exportPageZipFlow, useExportFlows } from "@/lib/export"
+import { exportChapterZipFlow, exportPageZipFlow, useExportFlows, exportBookFormatFlow } from "@/lib/export"
 import { PromptDialog } from "@/components/PromptDialog"
 import { ConfirmDialog, ErrorDialog, ExportDoneDialog, ExportingToast, CharacterDialog } from "@/components/dialogs"
 import { api } from "@/lib/api"
@@ -291,6 +291,18 @@ export function BookView({
                       {
                         label: "Export as ZIP...",
                         onSelect: () => runExport(chapter.title, () => exportChapterZipFlow(chapter.id, chapter.title)),
+                      },
+                      {
+                        label: "Export as TXT...",
+                        onSelect: () => runExport(chapter.title, () => exportBookFormatFlow(chapter.id, chapter.title, "txt")),
+                      },
+                      {
+                        label: "Export as DOCX...",
+                        onSelect: () => runExport(chapter.title, () => exportBookFormatFlow(chapter.id, chapter.title, "docx")),
+                      },
+                      {
+                        label: "Export as PDF...",
+                        onSelect: () => runExport(chapter.title, () => exportBookFormatFlow(chapter.id, chapter.title, "pdf")),
                       },
                       {
                         label: "Delete chapter",

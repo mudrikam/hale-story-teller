@@ -51,3 +51,17 @@ export async function exportPageZipFlow(pageId: number, title: string): Promise<
   await api.exportPageZip(pageId, path)
   return path
 }
+
+/** Format-based book export: txt / docx / pdf, chosen in the Save-As dialog. */
+const FORMAT_EXT: Record<string, string> = { txt: "txt", docx: "docx", pdf: "pdf" }
+
+export async function exportBookFormatFlow(
+  bookId: number,
+  title: string,
+  format: "txt" | "docx" | "pdf",
+): Promise<string | null> {
+  const path = await save({ defaultPath: `${safeName(title)}.${FORMAT_EXT[format]}`, filters: [{ name: format.toUpperCase(), extensions: [FORMAT_EXT[format]] }] })
+  if (!path) return null
+  await api.exportBook(bookId, format, path)
+  return path
+}
