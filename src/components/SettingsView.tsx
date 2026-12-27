@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react"
-import { Copy, Cpu, FolderOpen, Image as ImageIcon, Plus, RotateCcw, Trash2 } from "lucide-react"
+import { useEffect, useMemo, useState } from "react"
+import { Copy, Cpu, FolderOpen, Image as ImageIcon, Plus, RotateCcw, Search, Trash2 } from "lucide-react"
 import { openPath } from "@tauri-apps/plugin-opener"
 import { open } from "@tauri-apps/plugin-dialog"
 import { convertFileSrc } from "@tauri-apps/api/core"
@@ -49,6 +49,15 @@ export function SettingsView() {
   const [copied, setCopied] = useState(false)
   const [mcpPort, setMcpPort] = useState("8765")
   const [tab, setTab] = useState<TabId>("models")
+  const [voiceQuery, setVoiceQuery] = useState("")
+
+  const filteredVoices = useMemo(
+    () =>
+      VOICES.filter(
+        (v) => !voiceQuery || v.toLowerCase().includes(voiceQuery.trim().toLowerCase()),
+      ),
+    [voiceQuery],
+  )
 
   useEffect(() => {
     api
@@ -170,12 +179,31 @@ export function SettingsView() {
                   <Select
                     value={settings.voice}
                     onValueChange={(v) => run(() => setSetting("voice", v))}
+                    onOpenChange={(open) => {
+                      if (!open) setVoiceQuery("")
+                    }}
                   >
                     <SelectTrigger className="w-44 rounded-full">
                       <SelectValue placeholder="Select voice" />
                     </SelectTrigger>
                     <SelectContent>
-                      {VOICES.map((v) => (
+                      <div className="sticky top-0 z-10 bg-popover p-1 pb-2">
+                        <Input
+                          autoFocus
+                          value={voiceQuery}
+                          onChange={(e) => setVoiceQuery(e.target.value)}
+                          onKeyDown={(e) => e.stopPropagation()}
+                          placeholder="Search voice"
+                          className="h-8 rounded-full border-border bg-background pl-8 text-xs"
+                        />
+                        <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                      </div>
+                      {filteredVoices.length === 0 && (
+                        <div className="px-2 py-3 text-center text-xs text-muted-foreground">
+                          No voice matches
+                        </div>
+                      )}
+                      {filteredVoices.map((v) => (
                         <SelectItem key={v} value={v}>
                           {v}
                         </SelectItem>
