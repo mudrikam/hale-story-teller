@@ -902,7 +902,7 @@ export function ReaderView({
               </>
             ) : (
               <p
-                className="cursor-text whitespace-pre-wrap text-justify text-foreground/90"
+                className="mx-auto max-w-[680px] whitespace-pre-wrap text-justify text-foreground/90"
                 title="Click to edit"
                 onClick={() => setEditing(true)}
                 style={{
