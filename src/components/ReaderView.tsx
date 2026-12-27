@@ -608,6 +608,36 @@ export function ReaderView({
     }
   }
 
+  // No timing rows yet (page marked ready but narration never saved, or a
+  // re-align is still running): fall back to the plain page text so the reader
+  // is never blank.
+  if (!segments.length && page.text) {
+    segments.push({ key: 0, text: page.text, unit: -1 })
+  }
+
+  // Paragraph blocks: blank lines in the text split the highlight segments into
+  // real <p> elements so prose gets a first-line indent and normal paragraph
+  // spacing instead of one sentence floating on its own line.
+  const paras: { key: number; segs: typeof segments }[] = []
+  if (segments.length) {
+    let cur: typeof segments = []
+    for (const seg of segments) {
+      if (seg.unit >= 0) {
+        cur.push(seg)
+        continue
+      }
+      const parts = seg.text.split(/\n\s*\n/)
+      parts.forEach((part, i) => {
+        if (i > 0) {
+          paras.push({ key: paras.length, segs: cur })
+          cur = []
+        }
+        if (part) cur.push({ ...seg, key: seg.key * 100 + i, text: part })
+      })
+    }
+    if (cur.length) paras.push({ key: paras.length, segs: cur })
+  }
+
   // Karaoke highlight follows the GLOBAL theme color (not a separate setting):
   // rendered translucent per the user's opacity slider; without a theme color
   // the theme-default pastels apply.
@@ -783,36 +813,43 @@ export function ReaderView({
                 style={{ transition: "transform 110ms ease-out, width 110ms ease-out, height 110ms ease-out, opacity 150ms ease-out" }}
               />
             )}
-            <p
-              className="whitespace-pre-wrap text-justify text-foreground/90"
+            <div
+              className="text-justify text-foreground/90"
               style={{
                 fontFamily: readerFontStack,
                 fontSize: settings.readerFontSize,
                 lineHeight: settings.readerLineHeight,
               letterSpacing: `${settings.readerLetterSpacing}px`,
-            }}
-          >
-            {segments.map((seg) =>
-              seg.unit < 0 ? (
-                <Fragment key={seg.key}>{seg.text}</Fragment>
-              ) : (
-                <span
-                  key={seg.key}
-                  id={`sent-${seg.unit}`}
-                  className={cn(
-                    "rounded px-0.5 transition-colors",
-                    // Word mode draws its highlight as a sliding overlay; the
-                    // span keeps only its padding. Sentence mode keeps span colors.
-                    settings.readerHighlight !== "word" &&
-                      seg.unit === active &&
-                      "bg-[var(--hst-hl)] text-foreground",
-                  )}
+              }}
+            >
+              {paras.map((para) => (
+                <p
+                  key={para.key}
+                  className="m-0 indent-[1.4em] [&:not(:first-child)]:mt-[0.45em]"
                 >
-                  {seg.text}
-                </span>
-              ),
-            )}
-            </p>
+                  {para.segs.map((seg) =>
+                    seg.unit < 0 ? (
+                      <Fragment key={seg.key}>{seg.text}</Fragment>
+                    ) : (
+                      <span
+                        key={seg.key}
+                        id={`sent-${seg.unit}`}
+                        className={cn(
+                          "rounded px-0.5 transition-colors",
+                          // Word mode draws its highlight as a sliding overlay; the
+                          // span keeps only its padding. Sentence mode keeps span colors.
+                          settings.readerHighlight !== "word" &&
+                            seg.unit === active &&
+                            "bg-[var(--hst-hl)] text-foreground",
+                        )}
+                      >
+                        {seg.text}
+                      </span>
+                    ),
+                  )}
+                </p>
+              ))}
+            </div>
           </div>
           </div>
           {settings.pageGrain > 0 && (
