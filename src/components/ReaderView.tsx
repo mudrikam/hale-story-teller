@@ -616,16 +616,18 @@ export function ReaderView({
   }
 
   // Paragraph blocks: blank lines split the highlight segments into real <p>
-  // blocks. Prose gets a first-line indent; single-line blocks and dialogues
-  // (leading quote or dash) stay unindented.
+  // blocks. Multi-line prose gets a first-line indent; single-line blocks and
+  // dialogues stay unindented and keep their line breaks.
   const paras: { key: number; segs: typeof segments; indent: boolean }[] = []
   if (segments.length) {
     let cur: typeof segments = []
     const flush = () => {
       if (!cur.length) return
       const text = cur.map((s) => s.text).join("")
+      const lines = text.split("\n").filter((l) => l.trim().length > 0)
       const isDialogue = /^\s*(?:["'“”«»]|[-]\s)/.test(text)
-      paras.push({ key: paras.length, segs: cur, indent: !isDialogue })
+      const indent = lines.length > 1 && !isDialogue
+      paras.push({ key: paras.length, segs: cur, indent })
       cur = []
     }
     for (const seg of segments) {
@@ -832,7 +834,12 @@ export function ReaderView({
               {paras.map((para) => (
                 <p
                   key={para.key}
-                  className="m-0 indent-[1.4em] [&:not(:first-child)]:mt-[0.45em]"
+                  className={cn(
+                    "m-0 whitespace-pre-wrap",
+                    para.indent && "indent-[1.4em]",
+                    !para.indent && "[&:not(:first-child)]:mt-[0.45em]",
+                    para.indent && "[&:not(:first-child)]:mt-[0.45em]",
+                  )}
                 >
                   {para.segs.map((seg) =>
                     seg.unit < 0 ? (
