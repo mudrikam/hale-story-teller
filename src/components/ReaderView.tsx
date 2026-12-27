@@ -608,9 +608,8 @@ export function ReaderView({
     }
   }
 
-  // No timing rows yet (page marked ready but narration never saved, or a
-  // re-align is still running): fall back to the plain page text so the reader
-  // is never blank.
+  // No timing rows yet, or a DRAFT page (never narrated): fall back to the
+  // plain page text so both render paths share the same paragraph layout.
   if (!segments.length && page.text) {
     segments.push({ key: 0, text: page.text, unit: -1 })
   }
@@ -947,8 +946,8 @@ export function ReaderView({
                 />
               </>
             ) : (
-              <p
-                className="mx-auto max-w-[680px] whitespace-pre-wrap text-justify text-foreground/90"
+              <div
+                className="mx-auto max-w-[680px] text-justify text-foreground/90"
                 title="Click to edit"
                 onClick={() => setEditing(true)}
                 style={{
@@ -958,8 +957,17 @@ export function ReaderView({
                   letterSpacing: `${settings.readerLetterSpacing}px`,
                 }}
               >
-                {draft}
-              </p>
+                {paras.map((para) => (
+                  <p
+                    key={para.key}
+                    className="m-0 whitespace-pre-wrap indent-[1.4em] [&:not(:first-child)]:mt-[0.45em]"
+                  >
+                    {para.segs.map((seg) => (
+                      <Fragment key={seg.key}>{seg.text}</Fragment>
+                    ))}
+                  </p>
+                ))}
+              </div>
             )}
           </div>
           {settings.pageGrain > 0 && (
