@@ -71,6 +71,9 @@ export function ReaderView({
   /** Play the audio as soon as generation finishes (manual and auto flows). */
   const [wantPlay, setWantPlay] = useState(false)
   const draftDirty = useRef(false)
+  /** A text save is in flight: the realtime-sync effect must not revert the
+   * draft to the stale page.text between the save call and its store update. */
+  const savingRef = useRef(false)
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const genTimer = useRef<ReturnType<typeof setInterval> | null>(null)
   const [promptOpen, setPromptOpen] = useState(false)
@@ -92,7 +95,7 @@ export function ReaderView({
   // mirror the new text into the draft unless the user is editing it themselves.
   // After a Clear, an incoming rewrite is always shown (the page is intentionally empty).
   useEffect(() => {
-    if (!page || editing) return
+    if (!page || editing || savingRef.current) return
     if (draftDirty.current && draft !== "") return
     setDraft((prev) => (prev === page.text ? prev : page.text))
   }, [page, editing, draft])
@@ -296,7 +299,14 @@ export function ReaderView({
       charStart: u.char_start,
       charEnd: u.char_end,
     })
-    if (settings.readerHighlight === "word") return words.map(unit)
+    if (settings.readerHighlight === "word") {
+      // No narration rows (lost/failed generation) -> still show the whole
+      // text as one plain segment instead of a blank page.
+      if (!words.length) {
+        return [{ start: 0, end: 0, charStart: 0, charEnd: page.text.length }]
+      }
+      return words.map(unit)
+    }
     if (sentences.length) return sentences.map(unit)
     // Fallback when sentence units are absent (older generations): group words here.
     const out: { start: number; end: number; charStart: number; charEnd: number }[] = []
@@ -761,7 +771,7 @@ export function ReaderView({
         </div>
       </div>
 
-      {ready && !editing ? (
+      {ready && !editing && !!page?.text.trim() ? (
         <div className="relative flex-1 min-h-0">
           <div className="h-full overflow-y-auto px-6 py-10 sm:px-14" style={paperStyle}>
           <div className="relative isolate mx-auto max-w-[680px]">
@@ -820,7 +830,7 @@ export function ReaderView({
       ) : (
         <div className="relative flex-1 min-h-0">
           <div className="h-full overflow-y-auto px-6 py-10" style={paperStyle}>
-            {!draft.trim() && !editing && !ready ? (
+            {!draft.trim() && !editing ? (
               <div className="mt-20 text-center">
                 <p className="font-serif text-base italic text-muted-foreground/80">
                   This page is empty. Paste your story or start writing.
@@ -850,14 +860,22 @@ export function ReaderView({
                   <Button
                     size="sm"
                     className="rounded-full"
+                    // preventDefault: mousedown must not blur the textarea -
+                    // blur unmounts this button before its click can fire.
+                    onMouseDown={(e) => e.preventDefault()}
                     onClick={() => {
                       setEditing(false)
                       // Save immediately - "done" must not wait for the 2s autosave.
                       if (page && draftDirty.current) {
                         draftDirty.current = false
-                        updatePageText(page.id, draft).catch((err: unknown) =>
-                          setError(err instanceof Error ? err.message : String(err)),
-                        )
+                        savingRef.current = true
+                        updatePageText(page.id, draft)
+                          .catch((err: unknown) =>
+                            setError(err instanceof Error ? err.message : String(err)),
+                          )
+                          .finally(() => {
+                            savingRef.current = false
+                          })
                       }
                     }}
                   >
