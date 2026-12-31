@@ -471,7 +471,7 @@ pub fn write_txt(dest: &Path, title: &str, author: &str, description: &str, rows
     out.push_str(title);
     out.push_str("\n\n");
     if !author.is_empty() {
-        out.push_str(&format!("oleh {}\n\n", author));
+        out.push_str(&format!("by {}\n\n", author));
     }
     if !description.is_empty() {
         out.push_str(description);
@@ -520,7 +520,7 @@ pub fn write_docx(dest: &Path, title: &str, author: &str, description: &str, row
     let mut body = String::new();
     body.push_str(&docx_para(title, 20, true));
     if !author.is_empty() {
-        body.push_str(&docx_para(&format!("oleh {}", author), 11, false));
+        body.push_str(&docx_para(&format!("by {}", author), 11, false));
     }
     if !description.is_empty() {
         body.push_str(&docx_para(description, 11, false));
@@ -604,7 +604,7 @@ pub fn write_pdf(dest: &Path, title: &str, author: &str, description: &str, rows
     let mut lines: Vec<(String, u32)> = Vec::new(); // (text, font size)
     lines.push((title.to_string(), 22));
     if !author.is_empty() {
-        lines.push((format!("oleh {}", author), 12));
+        lines.push((format!("by {}", author), 12));
     }
     if !description.is_empty() {
         lines.push((String::new(), 11));
@@ -760,18 +760,18 @@ mod tests {
 
     #[test]
     fn strip_voice_script_removes_inline_and_line_markers() {
-        let src = "Ibu menunggu. @af_bella{Kamu tidak apa-apa?} Rinka menunduk.\n@af_kore: Cuma lelah, Bu.\nEmail a@b.com stays.";
+        let src = "The mother waited. @af_bella{Are you hurt, Rinka? Tell me the truth.} The girl looked down.\n@af_kore: Just tired, Mom. Really - just tired.\nEmail a@b.com stays.";
         let out = strip_voice_script(src);
         // Dialogue always ends up quoted (existing quotes kept, missing added).
-        assert!(out.contains("\"Kamu tidak apa-apa?\""));
-        assert!(out.contains("\"Cuma lelah, Bu.\""));
+        assert!(out.contains("\"Are you hurt, Rinka? Tell me the truth.\""));
+        assert!(out.contains("\"Just tired, Mom. Really - just tired.\""));
         assert!(out.contains("Email a@b.com stays."));
         assert!(!out.contains("@af_bella"));
         assert!(!out.contains("@af_kore"));
         // Escaped braces inside dialogue survive as literal braces (per spec).
-        // " saja." sits OUTSIDE the marker -> narrator text, after the quote.
-        let esc = strip_voice_script("Dia bilang @af_kore{set \\{\\}} saja.");
-        assert!(esc.contains("\"set {}\" saja."));
+        // " and so on." sits OUTSIDE the marker -> narrator text, after the quote.
+        let esc = strip_voice_script("He said @af_kore{set \\{\\}} and so on.");
+        assert!(esc.contains("\"set {}\" and so on."));
     }
 
     #[test]
