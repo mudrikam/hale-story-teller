@@ -346,11 +346,24 @@ export function ReaderView({
   const overlayRef = useRef<HTMLDivElement | null>(null)
   const activeRef = useRef(-1)
   activeRef.current = active
+  /** Last line (offsetTop) the overlay sat on - crossing a line boundary must
+   *  SNAP, not glide: a transform transition between two lines sweeps the
+   *  highlight across the empty space right of the text column. */
+  const overlayTopRef = useRef<number | null>(null)
   const positionOverlay = useCallback(() => {
     if (settings.readerHighlight !== "word" || activeRef.current < 0) return
     const el = document.getElementById(`sent-${activeRef.current}`)
     const ov = overlayRef.current
     if (!el || !ov) return
+    const lineChanged =
+      overlayTopRef.current !== null && Math.abs(el.offsetTop - overlayTopRef.current) > 2
+    overlayTopRef.current = el.offsetTop
+    if (lineChanged) {
+      ov.style.transition = "opacity 150ms ease-out"
+    } else {
+      ov.style.transition =
+        "transform 110ms ease-out, width 110ms ease-out, height 110ms ease-out, opacity 150ms ease-out"
+    }
     ov.style.transform = `translate(${el.offsetLeft}px, ${el.offsetTop}px)`
     ov.style.width = `${el.offsetWidth}px`
     ov.style.height = `${el.offsetHeight}px`
