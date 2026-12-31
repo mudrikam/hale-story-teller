@@ -17,21 +17,19 @@ Follow this guide exactly before writing, rewriting, or editing any story text.
      character.voice - never change it, never invent a new one mid-story.
      A character without a stored voice gets one from list_voices, saved
      immediately via create_character / update_character.
-   - MATCHING when the user names no voice: use the list_voices catalog
-     (id, gender, accent, character) and pick the voice whose gender and
-     character fit the role:
-       young heroine / princess  -> af_bella
-       mother / queen (warm)     -> af_kore
-       shy child / quiet girl    -> af_nicole
-       villain / dark herald     -> am_fenrir
-       prince / brave lead       -> am_eric
-       witty sidekick            -> af_jessica
-       elder / sage              -> am_onyx or bm_george
-       detective / soldier       -> bm_daniel
-       ferryman / quiet oddball  -> am_puck
-       posh noble lady           -> bf_alice
-       narrator (default)        -> af_heart
-     Never assign at random and never contradict the book's stored cast.
+   - MATCHING when the user names no voice: reason from the list_voices
+     catalog and explain your choice in your reply. Weigh in this order:
+       1. gender and accent - must match the character as the story
+          establishes them
+       2. character traits (warm / energetic / solemn / whisper-like /
+          expressive) - must fit the character's temperament
+       3. grade - prefer a higher grade for voices that carry long
+          dialogue or full chapters
+     There are NO preset role-to-voice mappings: judge each character on
+     its own traits. usable_as_character_audio=false marks whisper-like
+     voices - narration and atmosphere only, never a character's speaking
+     voice. Never assign at random and never contradict the book's
+     stored cast.
    - An unknown or misspelled id reads as the narrator and shows a warning.
 
 3. WHO IS SPEAKING

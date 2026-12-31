@@ -150,12 +150,14 @@ voice-script guide (skill: voice-script) and its MCP tools:
   voice ids - each named character always speaks with the voice already
   stored in their `character.voice`, on every page, never changed,
   downgraded to narrator, or invented mid-story. If a character has no
-  stored voice yet, MATCH it from the `list_voices` catalog (gender +
-  character fit: bright young heroine -> af_bella, warm queen -> af_kore,
-  dark herald -> am_fenrir, and so on), store it with `create_character` /
-  `update_character` immediately, and keep using it. A character
-  referenced only by their markers still follows the stored cast list,
-  not improvised choices.
+  stored voice yet, MATCH one from the `list_voices` catalog by
+  reasoning: gender and accent first, character traits second, quality
+  grade third - and never use a whisper-like voice
+  (usable_as_character_audio=false) as a character's speaking voice.
+  Store the choice with `create_character` / `update_character`
+  immediately, explain the reasoning in your reply, and keep using it.
+  A character referenced only by their markers still follows the stored
+  cast list, not improvised choices.
 - Call `list_voices` before assigning any character voice; store one
   returned audio id in `character.voice` per character, consistently.
   Never put prose voice/style notes in `character.voice` - those go to
