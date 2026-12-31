@@ -340,6 +340,86 @@ pub struct PageRow {
 }
 
 /// Flatten a book into an ordered list of pages.
+/// Strip voice-script markers from page text for clean exports:
+/// `@voice{dialog}` -> `dialog`, and line shorthand `@voice: text` -> `text`.
+/// Hand-rolled scanner - no regex dependency; mirrors src/lib/voiceScript.ts.
+pub fn strip_voice_script(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = String::with_capacity(text.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        let rest = &text[i..];
+        // Line shorthand: "@id:" at the start of a line.
+        if i == 0 || bytes[i - 1] == b'\n' {
+            if rest.starts_with('@') {
+                if let Some(colon) = rest.find(':') {
+                    let id = &rest[1..colon];
+                    if !id.is_empty()
+                        && id
+                            .chars()
+                            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '-')
+                    {
+                        out.push_str(rest[colon + 1..].trim_start());
+                        i += rest.find('\n').map(|n| i + n).unwrap_or(text.len()) - i;
+                        continue;
+                    }
+                }
+            }
+        }
+        // Inline marker: "@id{" ... unescaped "}"
+        if bytes[i] == b'@' {
+            let after = &rest[1..];
+            if let Some(brace) = after.find('{') {
+                let id = &after[..brace];
+                if !id.is_empty()
+                    && id
+                        .chars()
+                        .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '-')
+                {
+                    let body_start = i + 1 + brace + 1;
+                    let body = &text[body_start..];
+                    let mut escaped = false;
+                    let mut end = None;
+                    for (off, b) in body.bytes().enumerate() {
+                        if escaped {
+                            escaped = false;
+                            continue;
+                        }
+                        match b {
+                            b'\\' => escaped = true,
+                            b'}' => {
+                                end = Some(body_start + off);
+                                break;
+                            }
+                            _ => {}
+                        }
+                    }
+                    if let Some(end) = end {
+                        let spoken = text[body_start..end].replace("\\{", "{").replace("\\}", "}");
+                        out.push_str(&spoken);
+                        i = end + 1;
+                        continue;
+                    }
+                }
+            }
+        }
+        // Plain character (UTF-8 safe: copy the full char).
+        let ch_len = utf8_len(bytes[i]);
+        out.push_str(&text[i..i + ch_len]);
+        i += ch_len;
+    }
+    out
+}
+
+fn utf8_len(b: u8) -> usize {
+    match b {
+        0x00..=0x7F => 1,
+        0xC0..=0xDF => 2,
+        0xE0..=0xEF => 3,
+        _ => 4,
+    }
+}
+
 pub fn collect(conn: &Connection, book_id: i64) -> Result<(String, String, String, Vec<PageRow>), String> {
     let (title, author, description): (String, String, String) = conn
         .query_row(
@@ -361,7 +441,7 @@ pub fn collect(conn: &Connection, book_id: i64) -> Result<(String, String, Strin
             Ok(PageRow {
                 chapter: r.get(0)?,
                 title: r.get(1)?,
-                text: r.get(2)?,
+                text: strip_voice_script(&r.get::<_, String>(2)?),
             })
         })
         .map_err(|e| e.to_string())?
@@ -660,6 +740,20 @@ mod tests {
         let dir = std::env::temp_dir().join("hale_export_tests");
         std::fs::create_dir_all(&dir).unwrap();
         dir.join(name)
+    }
+
+    #[test]
+    fn strip_voice_script_removes_inline_and_line_markers() {
+        let src = "Ibu menunggu. @af_bella{Kamu tidak apa-apa?} Rinka menunduk.\n@af_kore: Cuma lelah, Bu.\nEmail a@b.com stays.";
+        let out = strip_voice_script(src);
+        assert!(out.contains("Kamu tidak apa-apa?"));
+        assert!(out.contains("Cuma lelah, Bu."));
+        assert!(out.contains("Email a@b.com stays."));
+        assert!(!out.contains("@af_bella"));
+        assert!(!out.contains("@af_kore"));
+        // Escaped brace inside dialogue survives as a literal brace.
+        let esc = strip_voice_script("Dia bilang @af_kore{set {}} saja.");
+        assert!(esc.contains("set {} saja."));
     }
 
     #[test]
