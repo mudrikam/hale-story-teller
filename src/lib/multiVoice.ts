@@ -117,7 +117,13 @@ export async function synthesizeMultiVoicePage(
     const seg = segments[i]
     // Whitespace-only spans carry no audio but DO advance the char offset -
     // they keep the segment texts concatenating to the exact stripped text.
-    if (!seg.text.trim()) {
+    // The engine sanitizes leading whitespace itself and returns offsets
+    // relative to the TRIMMED text (verified by probe), so we send the trimmed
+    // text and correct the absolute offsets by the trimmed prefix length.
+    const raw = seg.text
+    const spoken = raw.trim()
+    const leadingWs = raw.length - raw.trimStart().length
+    if (!spoken) {
       segRefs.push(seg)
       rawTimings.push({ wavIndex: -1, words: [], sentences: [] })
       continue
@@ -127,7 +133,7 @@ export async function synthesizeMultiVoicePage(
     onProgress?.({
       label: `Generating ${i + 1}/${segments.length}${usedFallback ? ` (unknown voice ${seg.voice} - narrator used)` : seg.voice ? ` - ${seg.voice}` : ""}`,
     })
-    const res = await api.ttsGenerate(seg.text, voice, speed)
+    const res = await api.ttsGenerate(spoken, voice, speed)
     const wav = parseWav(toBytes(res.wav_b64))
     if (sampleRate === 0) {
       sampleRate = wav.sampleRate
@@ -140,7 +146,11 @@ export async function synthesizeMultiVoicePage(
     }
     wavs.push(wav)
     segRefs.push(seg)
-    rawTimings.push({ wavIndex: wavs.length - 1, words: res.words, sentences: res.sentences })
+    rawTimings.push({
+      wavIndex: wavs.length - 1,
+      words: res.words.map((w) => [w[0], w[1], w[2] + leadingWs, w[3] + leadingWs]),
+      sentences: res.sentences.map((s) => [s[0], s[1], s[2] + leadingWs, s[3] + leadingWs]),
+    })
     totalSamples += Math.round(wav.dataSize / ((wav.bitsPerSample / 8) * wav.channels))
   }
 

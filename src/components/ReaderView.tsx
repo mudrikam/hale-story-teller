@@ -629,6 +629,14 @@ export function ReaderView({
   const displayText = stripVoiceScript(page.text)
   const { unknownVoices } = parseVoiceScript(page.text, KNOWN_VOICES)
 
+  // Stale narration: stored karaoke timings were computed against an older
+  // version of the text - the highlight WILL be misaligned until regenerated.
+  // Whitespace after the last spoken word is normal; only non-whitespace
+  // leftovers past the final timing count as stale.
+  const lastCharEnd = words.length ? words[words.length - 1].char_end : 0
+  const tailUnspoken = displayText.slice(lastCharEnd).replace(/\s/g, "")
+  const staleNarration = ready && words.length > 0 && tailUnspoken.length > 2
+
   // Karaoke segments: highlight spans plus the plain text between them.
   const segments: { key: number; text: string; unit: number }[] = []
   if (ready && displayUnits.length) {
@@ -856,6 +864,14 @@ export function ReaderView({
           <AlertTriangle className="size-3.5 shrink-0" />
           Unknown voice {unknownVoices.map((v) => `"@${v}"`).join(", ")} - those parts will read as the
           narrator voice. Fix the marker (e.g. @af_heart&#123;...&#125;).
+        </div>
+      )}
+
+      {staleNarration && (
+        <div className="flex shrink-0 items-center gap-2 bg-amber-500 px-6 py-2 text-xs font-medium text-black">
+          <AlertTriangle className="size-3.5 shrink-0" />
+          Text changed since this narration was generated - the highlight may be misaligned.
+          Regenerate to realign it.
         </div>
       )}
 
