@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react"
 import { BookOpen, ImagePlus, Plus, Tag } from "lucide-react"
 import { open } from "@tauri-apps/plugin-dialog"
 import { convertFileSrc } from "@tauri-apps/api/core"
+import { listen } from "@tauri-apps/api/event"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { BookCover } from "@/components/BookCover"
@@ -76,6 +77,21 @@ export function BookView({
 
   useEffect(() => {
     reloadCharacters()
+  }, [reloadCharacters])
+
+  // Realtime sync: MCP writes (create/update/delete character) emit
+  // hale-library-changed; the store reloads books/chapters/pages but characters
+  // live in this view's local state, so re-fetch here too (debounced 400ms).
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null
+    const unlisten = listen("hale-library-changed", () => {
+      if (timer) clearTimeout(timer)
+      timer = setTimeout(reloadCharacters, 400)
+    })
+    return () => {
+      unlisten.then((u) => u())
+      if (timer) clearTimeout(timer)
+    }
   }, [reloadCharacters])
 
   useEffect(() => {
