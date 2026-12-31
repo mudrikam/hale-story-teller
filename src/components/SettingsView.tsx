@@ -52,6 +52,9 @@ export function SettingsView() {
   const [copiedPrompt, setCopiedPrompt] = useState(false)
   const [copiedSkills, setCopiedSkills] = useState<Record<string, boolean>>({})
   const [skills, setSkills] = useState<{ id: string; title: string; description: string; text: string }[]>([])
+  const [voiceCatalog, setVoiceCatalog] = useState<
+    Record<string, { age: string; character: string; usable_as_character_audio: boolean; grade: string }>
+  >({})
   const [mcpPort, setMcpPort] = useState("8765")
   const [tab, setTab] = useState<TabId>("models")
   const [voiceQuery, setVoiceQuery] = useState("")
@@ -90,6 +93,10 @@ export function SettingsView() {
       .catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)))
     api.getAppConfig().then(setLibs).catch(() => {})
     api.getSkills().then(setSkills).catch(() => {})
+    api
+      .getVoiceCatalog()
+      .then((catalog) => setVoiceCatalog(Object.fromEntries(catalog.map((v) => [v.id, v]))))
+      .catch(() => {})
   }, [refresh])
 
   // The prompt pasted into an AI agent: instructions for DISCOVERING and
@@ -256,11 +263,22 @@ export function SettingsView() {
                             No voice matches
                           </div>
                         )}
-                        {filteredVoices.map((v) => (
-                          <SelectItem key={v} value={v}>
-                            {v}
-                          </SelectItem>
-                        ))}
+                        {filteredVoices.map((v) => {
+                          const meta = voiceCatalog[v]
+                          return (
+                            <SelectItem key={v} value={v}>
+                              <span className="flex min-w-0 flex-col">
+                                <span className="font-mono text-xs">{v}</span>
+                                {meta && (
+                                  <span className="truncate text-[10px] leading-tight text-muted-foreground">
+                                    {meta.age} · {meta.character} · grade {meta.grade}
+                                    {!meta.usable_as_character_audio && " · narration only (whisper-like)"}
+                                  </span>
+                                )}
+                              </span>
+                            </SelectItem>
+                          )
+                        })}
                       </SelectContent>
                     </Select>
                     <Hint label="Generate a short sample and play it">

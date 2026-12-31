@@ -200,6 +200,18 @@ export const api = {
   getVoiceGuide: () => call<string>("voice_guide"),
   getSkills: () =>
     call<{ id: string; title: string; description: string; text: string }[]>("skills_all"),
+  getVoiceCatalog: () =>
+    call<
+      {
+        id: string
+        gender: string
+        accent: string
+        character: string
+        age: string
+        grade: string
+        usable_as_character_audio: boolean
+      }[]
+    >("voice_catalog"),
   setPrompt: (entityKind: string, entityId: number, field: string, value: string) =>
     call<void>("set_prompt", { entityKind, entityId, field, value }),
   getPrompts: (entityKind: string, entityId: number) =>

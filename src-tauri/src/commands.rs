@@ -514,6 +514,20 @@ pub fn voice_guide() -> Result<String, String> {
 }
 
 #[tauri::command]
+pub fn voice_catalog() -> Result<Value, String> {
+    Ok(json!(crate::mcp::VOICE_META
+        .iter()
+        .map(|(id, gender, accent, character, age, grade, usable)| {
+            json!({
+                "id": id, "gender": gender, "accent": accent,
+                "character": character, "age": age, "grade": grade,
+                "usable_as_character_audio": usable,
+            })
+        })
+        .collect::<Vec<_>>()))
+}
+
+#[tauri::command]
 pub fn skills_all() -> Result<Value, String> {
     Ok(json!(crate::mcp::SKILLS
         .iter()
