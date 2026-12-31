@@ -445,26 +445,38 @@ export function AppSidebar({
         </SidebarGroup>
       </SidebarContent>
       <SidebarFooter className="gap-0 pb-2">
-        {player.minimized && player.page && (
-          <div
-            className={cn(
-              "mb-1 rounded-md border bg-card shadow-sm",
-              collapsed ? "flex flex-col items-center gap-1 px-1 py-1.5" : "px-2 py-2",
-            )}
-          >
-            <div className="flex items-center gap-1.5">
+        {player.minimized && player.page &&
+          (collapsed ? (
+            // Collapsed sidebar: stacked icon column - nothing squeezed into a row.
+            <div className="mb-1 flex flex-col items-center gap-1 rounded-md border bg-card px-1 py-1.5">
               <button
                 type="button"
                 onClick={player.toggle}
                 title={player.playing ? "Pause" : "Play"}
-                className={cn(
-                  "grid shrink-0 place-items-center rounded-full bg-primary text-primary-foreground transition-transform hover:scale-105",
-                  collapsed ? "size-6" : "size-8",
-                )}
+                className="grid size-6 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground"
               >
-                {player.playing ? <Pause className="size-4" /> : <Play className="ml-0.5 size-4" />}
+                {player.playing ? <Pause className="size-3.5" /> : <Play className="ml-0.5 size-3.5" />}
               </button>
-              {!collapsed && (
+              <button
+                type="button"
+                onClick={() => player.setMinimized(false)}
+                title="Restore player"
+                className="grid size-6 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground"
+              >
+                <ChevronsUp className="size-3.5" />
+              </button>
+            </div>
+          ) : (
+            <div className="mb-1 rounded-md border bg-card px-2 py-2">
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={player.toggle}
+                  title={player.playing ? "Pause" : "Play"}
+                  className="grid size-8 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground transition-transform hover:scale-105"
+                >
+                  {player.playing ? <Pause className="size-4" /> : <Play className="ml-0.5 size-4" />}
+                </button>
                 <button
                   type="button"
                   onClick={() =>
@@ -483,21 +495,17 @@ export function AppSidebar({
                     {player.page.bookTitle}
                   </div>
                 </button>
-              )}
-              <button
-                type="button"
-                onClick={() => player.setMinimized(false)}
-                title="Restore player"
-                className={cn(
-                  "grid shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground",
-                  collapsed ? "size-6" : "size-7",
-                )}
-              >
-                <ChevronsUp className="size-4" />
-              </button>
+                <button
+                  type="button"
+                  onClick={() => player.setMinimized(false)}
+                  title="Restore player"
+                  className="grid size-7 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground"
+                >
+                  <ChevronsUp className="size-4" />
+                </button>
+              </div>
             </div>
-          </div>
-        )}
+          ))}
         <button
           type="button"
           onClick={toggleSidebar}
