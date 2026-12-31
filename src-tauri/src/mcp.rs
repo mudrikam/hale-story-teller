@@ -942,8 +942,6 @@ fn handle_conn(stream: TcpStream) {
     } else {
         ("HTTP/1.1 404 Not Found".to_string(), b"not found".to_vec())
     };
-    // "Allow: POST" joins the header block (the format! adds the CRLF after it).
-    let allow = if is_get_mcp || is_delete_mcp { "Allow: POST" } else { "" };
     let session = SESSION_ID
         .lock()
         .ok()
@@ -951,9 +949,13 @@ fn handle_conn(stream: TcpStream) {
         .unwrap_or_else(|| "hale-session".to_string());
 
     // CRLF built from byte values - no CR escape sequences in source text.
+    // "Allow" carries its own CRLF so the header block ends with exactly one
+    // blank line after the last header - no stray CRLF before the body
+    // (an extra CRLF shifts the body and truncates every JSON response by 2).
     let crlf = String::from_utf8(vec![13u8, 10u8]).unwrap();
+    let allow = if is_get_mcp || is_delete_mcp { format!("Allow: POST{crlf}") } else { String::new() };
     let resp = format!(
-        "{status_line}{crlf}Content-Type: application/json{crlf}Content-Length: {}{crlf}Mcp-Session-Id: {session}{crlf}{allow}{crlf}{crlf}",
+        "{status_line}{crlf}Content-Type: application/json{crlf}Content-Length: {}{crlf}Mcp-Session-Id: {session}{crlf}{allow}{crlf}",
         body_out.len()
     );
     let mut out = resp.into_bytes();
