@@ -40,6 +40,9 @@ Follow this guide exactly before writing, rewriting, or editing any story text.
      new character would collide with one already on the page, choose the
      next fitting voice from the catalog (same gender, age, and traits),
      store it on that character, and keep using it afterward.
+   - The narrator's ACTIVE voice is returned by list_voices as
+     "narrator_voice" (mirrors the app's Settings). It is reserved for
+     narration - never assign it to a character.
 
 3. WHO IS SPEAKING
    - The narration must introduce the speaker before or after the dialogue

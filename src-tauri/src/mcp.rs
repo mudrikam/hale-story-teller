@@ -472,8 +472,18 @@ fn op_update_character(args: &Value) -> Result<Value, String> {
 /// setting a character's voice - guessing is how the invalid descriptions
 /// ended up in the column in the first place.
 fn op_list_voices() -> Result<Value, String> {
+    let conn = db()?;
+    // The app's active narrator voice (settings key 'voice'; empty = app
+    // default af_heart). Returned so agents never assign it to a character.
+    let stored: String = conn
+        .query_row("SELECT value FROM settings WHERE key = 'voice'", [], |r| {
+            r.get(0)
+        })
+        .unwrap_or_default();
+    let narrator_voice = if stored.is_empty() { "af_heart".to_string() } else { stored };
     Ok(json!({
         "voices": VOICE_IDS,
+        "narrator_voice": narrator_voice,
         "catalog": VOICE_META
             .iter()
             .map(|(id, gender, accent, character, age, grade, usable)| {
@@ -485,7 +495,7 @@ fn op_list_voices() -> Result<Value, String> {
             })
             .collect::<Vec<_>>(),
         "default": "",
-        "note": "Set character.voice to one of these ids (or empty = follow the app's narrator voice setting). Voice is an audio id, never a personality description; speaking-style notes belong in the character's prompt fields. To choose a voice for a character: match gender, accent, and AGE to the character as the story establishes them (age is a perceptual estimate from voice analysis, not an official label), then weigh character traits (warm/energetic/solemn/whisper-like) against the character's temperament, and prefer a higher grade for voices that must carry long dialogue. usable_as_character_audio=false marks whisper-like voices - narration and atmosphere only, never a character's speaking voice. There are no preset role-to-voice mappings; reason from the catalog and explain your choice.",
+        "note": "Set character.voice to one of these ids (or empty = follow the app's narrator voice setting). Voice is an audio id, never a personality description; speaking-style notes belong in the character's prompt fields. To choose a voice for a character: match gender, accent, and AGE to the character as the story establishes them (age is a perceptual estimate from voice analysis, not an official label), then weigh character traits (warm/energetic/solemn/whisper-like) against the character's temperament, and prefer a higher grade for voices that must carry long dialogue. usable_as_character_audio=false marks whisper-like voices - narration and atmosphere only, never a character's speaking voice. narrator_voice is the app's active narrator setting - it is RESERVED for narration: never assign it to a character and never use it as a dialogue voice on a page. There are no preset role-to-voice mappings; reason from the catalog and explain your choice.",
     }))
 }
 

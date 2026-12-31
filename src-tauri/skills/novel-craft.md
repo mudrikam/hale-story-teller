@@ -152,7 +152,9 @@ voice-script guide (skill: voice-script) and its MCP tools:
   downgraded to narrator, or invented mid-story. One voice per speaker
   per page: no two speakers on the same page (the narrator included)
   may share the same voice id - on collision, assign the new character
-  the next fitting voice from the catalog and store it. If a character
+  the next fitting voice from the catalog and store it. The narrator's
+  active voice is returned by `list_voices` as `narrator_voice` and is
+  reserved for narration - never assign it to a character. If a character
   has no stored voice yet, MATCH one from the `list_voices` catalog by
   reasoning: gender and accent first, the voice's estimated age second
   (a perceptual estimate from voice analysis, not an official label),
