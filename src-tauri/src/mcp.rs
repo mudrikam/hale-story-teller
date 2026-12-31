@@ -6,17 +6,20 @@ use serde_json::{json, Map, Value};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU16, AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 use tauri::{AppHandle, Emitter};
 
 const PROTOCOL_VERSION: &str = "2024-11-05";
+const SUPPORTED_PROTOCOL_VERSIONS: &[&str] = &["2025-06-18", "2025-03-26", "2024-11-05"];
 
 static RUNNING: AtomicBool = AtomicBool::new(false);
 static PORT: AtomicU16 = AtomicU16::new(0);
 static SHUTDOWN: AtomicBool = AtomicBool::new(false);
 static DATA_ROOT: Mutex<Option<String>> = Mutex::new(None);
 static APP: OnceLock<AppHandle> = OnceLock::new();
+static SESSION_ID: Mutex<Option<String>> = Mutex::new(None);
+static SESSION_SEQ: AtomicU64 = AtomicU64::new(0);
 
 /// Tell the WebView that library data changed outside it (realtime sync).
 fn notify_library_changed() {
@@ -49,6 +52,12 @@ pub fn start(port: u16, data_root: &str, app: AppHandle) -> Result<(), String> {
         return Ok(()); // already up
     }
     SHUTDOWN.store(false, Ordering::SeqCst);
+    // One stable session id per server process (stateless mode per the
+    // Streamable HTTP spec): every response carries it, and any client-side
+    // session header is accepted - never enforced.
+    if let Ok(mut guard) = SESSION_ID.lock() {
+        *guard = Some(format!("hale-{}-{}", std::process::id(), port));
+    }
     let listener = TcpListener::bind(("127.0.0.1", port))
         .map_err(|e| format!("cannot bind 127.0.0.1:{port}: {e}"))?;
     listener
@@ -828,12 +837,22 @@ fn handle_jsonrpc(req: &Value) -> Option<Value> {
     let params = req.get("params").cloned().unwrap_or_else(|| json!({}));
 
     let result: Result<Value, String> = match method.as_str() {
-        "initialize" => Ok(json!({
-            "protocolVersion": params.get("protocolVersion").and_then(|v| v.as_str()).unwrap_or(PROTOCOL_VERSION),
-            "capabilities": {"tools": {}},
-            "serverInfo": {"name": "hale-story-teller", "version": "1.0.0"},
-        })),
-        "tools/list" => Ok(json!({"tools": tools()})),
+        "initialize" => {
+            // Echo the client's protocol version only when we support it;
+            // otherwise respond with our own so the handshake never mismatches.
+            let requested = params.get("protocolVersion").and_then(|v| v.as_str()).unwrap_or("");
+            let version = if SUPPORTED_PROTOCOL_VERSIONS.contains(&requested) {
+                requested.to_string()
+            } else {
+                PROTOCOL_VERSION.to_string()
+            };
+            Ok(json!({
+                "protocolVersion": version,
+                "capabilities": {"tools": {"listChanged": true}},
+                "serverInfo": {"name": "hale-story-teller", "version": env!("CARGO_PKG_VERSION")},
+            }))
+        }
+        "tools/list" => Ok(json!({"tools": tools(), "nextCursor": null})),
         "tools/call" => {
             let name = params.get("name").and_then(|n| n.as_str()).unwrap_or("").to_string();
             let args = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
@@ -895,21 +914,48 @@ fn handle_conn(stream: TcpStream) {
         return;
     }
 
-    let is_mcp_post = request_line.starts_with("POST /mcp");
-    let status_line = if is_mcp_post { "HTTP/1.1 200 OK" } else { "HTTP/1.1 404 Not Found" };
-    let body_out = if is_mcp_post {
-        match serde_json::from_slice::<Value>(&body) {
-            Ok(req) => match handle_jsonrpc(&req) {
-                Some(resp) => serde_json::to_vec(&resp).unwrap_or_default(),
-                None => Vec::new(),
-            },
-            Err(_) => b"{}".to_vec(),
-        }
+    // Streamable HTTP compliance: POST = JSON-RPC (notifications -> 202, no
+    // body); GET/DELETE = no SSE stream and no session termination -> 405 with
+    // Allow, per spec - a 404 makes clients treat the endpoint as missing and
+    // degrade the connection (tools never get indexed).
+    let is_post_mcp = request_line.starts_with("POST /mcp");
+    let is_get_mcp = request_line.starts_with("GET /mcp");
+    let is_delete_mcp = request_line.starts_with("DELETE /mcp");
+    let parsed: Option<Value> = if is_post_mcp {
+        serde_json::from_slice::<Value>(&body).ok()
     } else {
-        b"not found".to_vec()
+        None
     };
+    let (status_line, body_out) = if is_post_mcp {
+        match &parsed {
+            Some(req) => match handle_jsonrpc(req) {
+                Some(resp) => (
+                    "HTTP/1.1 200 OK".to_string(),
+                    serde_json::to_vec(&resp).unwrap_or_default(),
+                ),
+                None => ("HTTP/1.1 202 Accepted".to_string(), Vec::new()),
+            },
+            None => ("HTTP/1.1 200 OK".to_string(), b"{}".to_vec()),
+        }
+    } else if is_get_mcp || is_delete_mcp {
+        ("HTTP/1.1 405 Method Not Allowed".to_string(), Vec::new())
+    } else {
+        ("HTTP/1.1 404 Not Found".to_string(), b"not found".to_vec())
+    };
+    // "Allow: POST" joins the header block (the format! adds the CRLF after it).
+    let allow = if is_get_mcp || is_delete_mcp { "Allow: POST" } else { "" };
+    let session = SESSION_ID
+        .lock()
+        .ok()
+        .and_then(|g| g.clone())
+        .unwrap_or_else(|| "hale-session".to_string());
 
-    let mut resp = format!("{status_line}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body_out.len());
+    // CRLF built from byte values - no CR escape sequences in source text.
+    let crlf = String::from_utf8(vec![13u8, 10u8]).unwrap();
+    let resp = format!(
+        "{status_line}{crlf}Content-Type: application/json{crlf}Content-Length: {}{crlf}Mcp-Session-Id: {session}{crlf}{allow}{crlf}{crlf}",
+        body_out.len()
+    );
     let mut out = resp.into_bytes();
     out.extend_from_slice(&body_out);
     if let Ok(mut s) = stream.try_clone() {
