@@ -376,6 +376,10 @@ fn with_conn_engine<T>(engine_root: &Path, f: impl FnOnce(&Connection) -> Result
     let conn = Connection::open(dir.join("state.db")).map_err(|e| e.to_string())?;
     conn.execute_batch(include_str!("../migrations/004_model_cards.sql"))
         .map_err(|e| format!("engine state db init: {e}"))?;
+    // sync_model_catalog records the version in a settings table; the engine
+    // state DB only runs migration 004, so create that table here too.
+    conn.execute_batch("CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);")
+        .map_err(|e| format!("engine state db init: {e}"))?;
     sync_catalog(&conn);
     f(&conn)
 }
