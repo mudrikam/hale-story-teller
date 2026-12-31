@@ -340,6 +340,19 @@ pub struct PageRow {
 }
 
 /// Flatten a book into an ordered list of pages.
+/// Dialogue is always quoted in exports (matches the app reader): keep
+/// existing quotes, add straight quotes otherwise.
+fn normalize_dialogue(spoken: &str) -> String {
+    let t = spoken.trim();
+    let quotes = ['"', '\u{201C}', '\u{201D}'];
+    if let (Some(first), Some(last)) = (t.chars().next(), t.chars().last()) {
+        if t.chars().count() >= 2 && quotes.contains(&first) && quotes.contains(&last) {
+            return t.to_string();
+        }
+    }
+    format!("\"{}\"", t)
+}
+
 /// Strip voice-script markers from page text for clean exports:
 /// `@voice{dialog}` -> `dialog`, and line shorthand `@voice: text` -> `text`.
 /// Hand-rolled scanner - no regex dependency; mirrors src/lib/voiceScript.ts.
@@ -349,7 +362,8 @@ pub fn strip_voice_script(text: &str) -> String {
     let mut i = 0;
     while i < bytes.len() {
         let rest = &text[i..];
-        // Line shorthand: "@id:" at the start of a line.
+        // Line shorthand: "@id:" at the start of a line - only consumes that
+        // line, never the rest of the text.
         if i == 0 || bytes[i - 1] == b'\n' {
             if rest.starts_with('@') {
                 if let Some(colon) = rest.find(':') {
@@ -359,8 +373,10 @@ pub fn strip_voice_script(text: &str) -> String {
                             .chars()
                             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '-')
                     {
-                        out.push_str(rest[colon + 1..].trim_start());
-                        i += rest.find('\n').map(|n| i + n).unwrap_or(text.len()) - i;
+                        let line_end = i + rest.find('\n').unwrap_or(rest.len());
+                        let spoken = text[i + colon + 1..line_end].trim_start();
+                        out.push_str(&normalize_dialogue(spoken));
+                        i = line_end;
                         continue;
                     }
                 }
@@ -396,7 +412,7 @@ pub fn strip_voice_script(text: &str) -> String {
                     }
                     if let Some(end) = end {
                         let spoken = text[body_start..end].replace("\\{", "{").replace("\\}", "}");
-                        out.push_str(&spoken);
+                        out.push_str(&normalize_dialogue(&spoken));
                         i = end + 1;
                         continue;
                     }
@@ -746,14 +762,16 @@ mod tests {
     fn strip_voice_script_removes_inline_and_line_markers() {
         let src = "Ibu menunggu. @af_bella{Kamu tidak apa-apa?} Rinka menunduk.\n@af_kore: Cuma lelah, Bu.\nEmail a@b.com stays.";
         let out = strip_voice_script(src);
-        assert!(out.contains("Kamu tidak apa-apa?"));
-        assert!(out.contains("Cuma lelah, Bu."));
+        // Dialogue always ends up quoted (existing quotes kept, missing added).
+        assert!(out.contains("\"Kamu tidak apa-apa?\""));
+        assert!(out.contains("\"Cuma lelah, Bu.\""));
         assert!(out.contains("Email a@b.com stays."));
         assert!(!out.contains("@af_bella"));
         assert!(!out.contains("@af_kore"));
-        // Escaped brace inside dialogue survives as a literal brace.
-        let esc = strip_voice_script("Dia bilang @af_kore{set {}} saja.");
-        assert!(esc.contains("set {} saja."));
+        // Escaped braces inside dialogue survive as literal braces (per spec).
+        // " saja." sits OUTSIDE the marker -> narrator text, after the quote.
+        let esc = strip_voice_script("Dia bilang @af_kore{set \\{\\}} saja.");
+        assert!(esc.contains("\"set {}\" saja."));
     }
 
     #[test]

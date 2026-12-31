@@ -300,7 +300,7 @@ export function ReaderView({
     if (!page) return []
     // Karaoke char offsets are computed against the STRIPPED text (the same
     // text the engine synthesized and the reader displays).
-    const cleanLen = stripVoiceScript(page.text).length
+    const clean = stripVoiceScript(page.text)
     const unit = (u: { start: number; end: number; char_start: number; char_end: number }) => ({
       start: u.start,
       end: u.end,
@@ -311,7 +311,7 @@ export function ReaderView({
       // No narration rows (lost/failed generation) -> still show the whole
       // text as one plain segment instead of a blank page.
       if (!words.length) {
-        return [{ start: 0, end: 0, charStart: 0, charEnd: cleanLen }]
+        return [{ start: 0, end: 0, charStart: 0, charEnd: clean.length }]
       }
       return words.map(unit)
     }
@@ -334,8 +334,8 @@ export function ReaderView({
     for (let i = 0; i < words.length; i++) {
       const w = words[i]
       group.push(w)
-      const upto = i + 1 < words.length ? words[i + 1].char_start : page.text.length
-      if (/[.!?]/.test(page.text.slice(w.char_end, upto))) flush()
+      const upto = i + 1 < words.length ? words[i + 1].char_start : clean.length
+      if (/[.!?]/.test(clean.slice(w.char_end, upto))) flush()
     }
     flush()
     return out

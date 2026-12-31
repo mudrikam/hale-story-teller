@@ -8,19 +8,22 @@
 //   - Inline marker closes at the first unescaped `}`; escape braces inside
 //     the dialogue as `\{` or `\}`. Quotes, colons, dashes are free.
 //   - Text OUTSIDE markers = narrator voice (settings.voice).
-//   - page.text keeps the markers (single source of truth). The reader renders
-//     the stripped text; karaoke char offsets are computed against the STRIPPED
-//     text, so generate/render/export all go through this module.
+//   - DIALOGUE IS ALWAYS QUOTED: a voice span is trimmed; if it does not
+//     already start and end with quotes, straight quotes are added. The
+//     normalized text is what the reader displays, what the TTS engine reads,
+//     and what exports contain - one normalization, no drift.
+//   - page.text keeps the markers (single source of truth). Karaoke char
+//     offsets are computed against the STRIPPED text, so generate/render/
+//     export all go through this module.
 //
 // Unknown or misspelled voice ids NEVER silently fall back: parseVoiceScript
 // reports them in `unknownVoices` - the reader shows a live banner and the
-// generate flow falls back to the narrator WITH a toast. A narrator fallback
-// without a visible warning is exactly the bug class this module prevents.
+// generate flow falls back to the narrator WITH a toast.
 
 export interface VoiceSegment {
   /** Voice id for this span; null = narrator (settings.voice). */
   voice: string | null
-  /** Visible spoken text (marker and escapes already removed). */
+  /** Visible spoken text (normalized: trimmed, always quoted for dialogue). */
   text: string
 }
 
@@ -36,43 +39,23 @@ const LINE_RE = /^@([a-z0-9_-]+):(.*)$/
 
 const unescape = (s: string) => s.replace(/\\([{}])/g, "$1")
 
-/** Normalize `@id: rest` line shorthand into inline `@id{rest}` markers. */
-function normalizeShorthand(text: string, knownVoices: Set<string>): string {
-  return text
-    .split("\n")
-    .map((line) => {
-      const m = line.match(LINE_RE)
-      return m && knownVoices.has(m[1]) ? `@${m[1]}{${m[2]}}` : line
-    })
-    .join("\n")
-}
+const QUOTES = ['"', "\u201C", "\u201D"]
 
-/** Parse page text into ordered voice segments.
- *  knownVoices: the app's valid ids (VOICES + character voices). Any marker
- *  with an id outside that set still produces its segment (text order is
- *  preserved) but its id lands in `unknownVoices` - callers surface that list
- *  as a banner/toast and read those segments with the narrator voice. */
-export function parseVoiceScript(text: string, knownVoices: Set<string>): ParseResult {
-  const normalized = normalizeShorthand(text, knownVoices)
-  const segments: VoiceSegment[] = []
-  const unknownVoices: string[] = []
-  let last = 0
-  for (const m of normalized.matchAll(INLINE_RE)) {
-    const id = m[1]
-    if (!knownVoices.has(id) && !unknownVoices.includes(id)) unknownVoices.push(id)
-    // Keep EVERY span, including whitespace-only ones: the concatenation of
-    // all segment texts must equal the stripped text exactly, or the karaoke
-    // char offsets drift.
-    segments.push({ voice: null, text: normalized.slice(last, m.index ?? 0) })
-    segments.push({ voice: id, text: unescape(m[2]) })
-    last = (m.index ?? 0) + m[0].length
+/** Dialogue is always quoted: keep existing quotes, add them otherwise. */
+function normalizeDialogue(raw: string): string {
+  const t = raw.trim()
+  if (t.length >= 2 && QUOTES.includes(t[0]) && QUOTES.includes(t[t.length - 1])) {
+    return t
   }
-  segments.push({ voice: null, text: normalized.slice(last) })
-  return { segments, unknownVoices }
+  return `"${t}"`
 }
 
-/** Visible text with every voice marker removed (reader render / exports). */
-export function stripVoiceScript(text: string): string {
+/** Normalize line shorthand and inline markers into ordered spans.
+ *  Every span is kept (including whitespace-only narration spans) so the
+ *  concatenation of all span texts equals the stripped text exactly - that is
+ *  what keeps karaoke char offsets aligned. knownVoices only feeds the
+ *  unknownVoices report; markers are parsed regardless. */
+function parseAll(text: string, knownVoices?: Set<string>): { segments: VoiceSegment[]; unknownVoices: string[] } {
   const normalized = text
     .split("\n")
     .map((line) => {
@@ -80,7 +63,33 @@ export function stripVoiceScript(text: string): string {
       return m ? `@${m[1]}{${m[2]}}` : line
     })
     .join("\n")
-  return normalized.replace(INLINE_RE, (_m, _voice, spoken) => unescape(spoken))
+  const segments: VoiceSegment[] = []
+  const unknownVoices: string[] = []
+  let last = 0
+  for (const m of normalized.matchAll(INLINE_RE)) {
+    const id = m[1]
+    if (knownVoices && !knownVoices.has(id) && !unknownVoices.includes(id)) unknownVoices.push(id)
+    segments.push({ voice: null, text: normalized.slice(last, m.index ?? 0) })
+    segments.push({ voice: id, text: normalizeDialogue(unescape(m[2])) })
+    last = (m.index ?? 0) + m[0].length
+  }
+  segments.push({ voice: null, text: normalized.slice(last) })
+  return { segments, unknownVoices }
+}
+
+/** Parse page text into ordered voice segments.
+ *  knownVoices: the app's valid ids. Markers with ids outside that set still
+ *  produce their segment (text order preserved, read as narrator) but their
+ *  ids land in `unknownVoices` - callers surface that list as a banner/toast. */
+export function parseVoiceScript(text: string, knownVoices: Set<string>): ParseResult {
+  return parseAll(text, knownVoices)
+}
+
+/** Visible text with markers removed; dialogue spans stay normalized+quoted. */
+export function stripVoiceScript(text: string): string {
+  return parseAll(text)
+    .segments.map((s) => s.text)
+    .join("")
 }
 
 /** True when the text contains at least one voice marker. */
