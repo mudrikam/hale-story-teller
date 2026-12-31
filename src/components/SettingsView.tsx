@@ -49,6 +49,9 @@ export function SettingsView() {
     data_root: string
   } | null>(null)
   const [copied, setCopied] = useState(false)
+  const [copiedSkill, setCopiedSkill] = useState(false)
+  const [copiedPrompt, setCopiedPrompt] = useState(false)
+  const [voiceGuide, setVoiceGuide] = useState("")
   const [mcpPort, setMcpPort] = useState("8765")
   const [tab, setTab] = useState<TabId>("models")
   const [voiceQuery, setVoiceQuery] = useState("")
@@ -86,7 +89,22 @@ export function SettingsView() {
       .then(setMcpInfo)
       .catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)))
     api.getAppConfig().then(setLibs).catch(() => {})
+    api.getVoiceGuide().then(setVoiceGuide).catch(() => {})
   }, [refresh])
+
+  // The prompt pasted into an AI agent: it fetches the skill from MCP itself.
+  const agentPrompt = [
+    "You are working with the Hale Story Teller app through MCP.",
+    "",
+    "Before you write, rewrite, or edit any story text, you MUST:",
+    '1. Call the MCP tool "get_voice_guide" and follow it exactly.',
+    '2. Call the MCP tool "list_voices" for the valid voice ids.',
+    "3. Assign each recurring character ONE voice id (store it in character.voice)",
+    "   and mark every dialogue line in the story with @voice{...} markers.",
+    "4. Make the speaker obvious: narration must introduce who is talking.",
+    "",
+    "Do not invent voice ids. Do not put personality descriptions in voice fields.",
+  ].join("\n")
 
   const run = (fn: () => Promise<unknown>) => {
     fn().catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)))
@@ -952,6 +970,48 @@ export function SettingsView() {
                     </Button>
                   </div>
                 )}
+                <div className="flex items-center justify-between gap-4 border-t pt-4">
+                  <div className="min-w-0">
+                    <div className="text-sm font-medium">Voice script skill</div>
+                    <div className="text-xs text-muted-foreground">
+                      The authoring guide an AI agent must follow when writing voice-marked stories.
+                      Show it, copy it, or copy the agent prompt that tells the agent to fetch it from
+                      MCP itself.
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="rounded-full"
+                      onClick={() => {
+                        navigator.clipboard.writeText(voiceGuide).then(
+                          () => setCopiedSkill(true),
+                          () => setError("Clipboard access failed"),
+                        )
+                        setTimeout(() => setCopiedSkill(false), 1500)
+                      }}
+                    >
+                      <Copy /> {copiedSkill ? "Copied" : "Copy skill"}
+                    </Button>
+                    <Button
+                      size="sm"
+                      className="rounded-full"
+                      onClick={() => {
+                        navigator.clipboard.writeText(agentPrompt).then(
+                          () => setCopiedPrompt(true),
+                          () => setError("Clipboard access failed"),
+                        )
+                        setTimeout(() => setCopiedPrompt(false), 1500)
+                      }}
+                    >
+                      <Copy /> {copiedPrompt ? "Copied" : "Copy agent prompt"}
+                    </Button>
+                  </div>
+                </div>
+                <pre className="max-h-72 overflow-y-auto whitespace-pre-wrap rounded-md border bg-muted/40 p-3 font-mono text-[11px] leading-relaxed text-foreground/90">
+                  {voiceGuide}
+                </pre>
               </CardContent>
             </Card>
           )}

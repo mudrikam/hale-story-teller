@@ -509,6 +509,11 @@ pub fn update_chapter_title(state: State<AppState>, id: i64, title: String) -> R
 }
 
 #[tauri::command]
+pub fn voice_guide() -> Result<String, String> {
+    Ok(crate::mcp::voice_guide_text().to_string())
+}
+
+#[tauri::command]
 pub fn delete_chapter(state: State<AppState>, id: i64) -> Result<(), String> {
     with_db(&state, |c| db::delete_chapter(c, id)).map(|_| ())
 }

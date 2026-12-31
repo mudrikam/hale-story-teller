@@ -479,6 +479,10 @@ fn op_list_voices() -> Result<Value, String> {
     }))
 }
 
+fn op_get_voice_guide() -> Result<Value, String> {
+    Ok(json!({"guide": voice_guide_text()}))
+}
+
 fn op_delete_character(args: &Value) -> Result<Value, String> {
     let character_id = arg_i64(args, "character_id")?;
     let conn = db()?;
@@ -572,6 +576,7 @@ fn dispatch(name: &str, args: &Value) -> Result<Value, String> {
         "search_pages" => op_search_pages(args),
         "list_characters" => op_list_characters(args),
         "list_voices" => op_list_voices(),
+        "get_voice_guide" => op_get_voice_guide(),
         "create_character" => op_create_character(args),
         "update_character" => op_update_character(args),
         "delete_character" => op_delete_character(args),
@@ -656,6 +661,7 @@ fn tools() -> Value {
         tool("search_pages", "Full-text search across all books (FTS5).", obj(p(&[("query", s())]), json!(["query"]))),
         tool("list_characters", "List characters of a book (full metadata).", obj(p(&[("book_id", int())]), json!(["book_id"]))),
         tool("list_voices", "List all valid TTS voice ids for a character's voice field. ALWAYS call this before setting or fixing a character voice - never guess an id.", obj(p(&[]), json!([]))),
+        tool("get_voice_guide", "The voice-script authoring guide. ALWAYS call this before writing, rewriting, or editing any story text - it defines the @voice{...} marker syntax, attribution rules, and voice assignment.", obj(p(&[]), json!([]))),
         tool("create_character", "Create a character: name required; role/description/age/appearance/notes optional; voice MUST be a voice id chosen from the voice enum (empty = narrator default), never a personality description.", obj(p(&[("book_id", int()), ("name", s()), ("role", os()), ("description", os()), ("age", os()), ("appearance", os()), ("voice", voice_schema()), ("notes", os())]), json!(["book_id", "name"]))),
         tool("update_character", "Update any character fields (pass only what changes). voice MUST be a voice id from the voice enum (empty = narrator default), never a personality description.", obj(p(&[("character_id", int()), ("name", os()), ("role", os()), ("description", os()), ("age", os()), ("appearance", os()), ("voice", voice_schema()), ("notes", os())]), json!(["character_id"]))),
         tool("delete_character", "Delete a character. confirm=true executes.", obj(p(&[("character_id", int()), ("confirm", b())]), json!(["character_id"]))),
@@ -671,6 +677,48 @@ fn tools() -> Value {
 
 fn tool(name: &str, description: &str, schema: Value) -> Value {
     json!({"name": name, "description": description, "inputSchema": schema})
+}
+
+/// The voice-script authoring guide agents must follow before touching story
+/// text. Served over MCP (get_voice_guide) and displayed in Settings >
+/// Integrations (commands::voice_guide) - single source of truth.
+pub fn voice_guide_text() -> &'static str {
+    r#"HALE STORY TELLER - VOICE SCRIPT AUTHORING GUIDE
+
+Follow this guide exactly before writing, rewriting, or editing any story text.
+
+1. VOICE MARKERS
+   - Inline (works anywhere, even mid-paragraph):
+       @voice-id{spoken dialogue}
+   - Line shorthand (whole line = dialogue):
+       @voice-id: dialogue for the rest of this line
+   - Text OUTSIDE markers is narration and is read with the narrator voice.
+
+2. VOICE IDS
+   - Call the list_voices tool FIRST. Only ids from that list are valid.
+   - One character = one voice id, used consistently on every page.
+   - An unknown or misspelled id reads as the narrator and shows a warning.
+
+3. WHO IS SPEAKING
+   - The narration must introduce the speaker before or after the dialogue
+     ("the ferryman said...", "Rinka looked up.") so a listener always knows
+     who is talking. Never leave dialogue unattributed.
+
+4. RULES
+   - Do NOT nest markers inside markers.
+   - Do NOT mix the line shorthand and an inline marker in the same line.
+   - Braces inside dialogue are escaped: \{ and \}
+   - Quotes inside dialogue are free ("...", '...').
+   - Dialogue is always displayed and exported WITH quotes - never add doubles.
+
+5. CHARACTER VOICES
+   - characters.voice is a TTS voice id from list_voices (or empty = narrator).
+   - NEVER put a personality or speaking-style description in character.voice;
+     speaking-style notes belong in the character's prompt fields (set_prompt).
+
+6. EXPORTS
+   - File exports (TXT/DOCX/PDF/ZIP) strip the markers automatically.
+   - Never remove markers from page.text yourself - the app needs them."#
 }
 
 /// Narration voice ids available in the app (mirrors src/lib/story.ts VOICES).
