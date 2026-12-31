@@ -744,7 +744,7 @@ pub fn voice_guide_text() -> &'static str {
 /// VOICES.md, higher = better trained). usable=false marks whisper-like
 /// voices - narration/atmosphere only, never character audio. Agents MATCH a
 /// character to a voice by reading these fields; no preset role assignments.
-const VOICE_META: &[(&str, &str, &str, &str, &str, &str, bool)] = &[
+pub const VOICE_META: &[(&str, &str, &str, &str, &str, &str, bool)] = &[
     ("af_heart", "female", "American", "warm, conversational, breathy, relaxed", "young adult", "A", true),
     ("af_bella", "female", "American", "natural, intimate, slightly husky, vocal fry", "young adult", "A-", true),
     ("af_nicole", "female", "American", "whisper-soft, deeply intimate, ASMR-like, very breathy, very slow", "mature adult", "B-", false),
