@@ -474,8 +474,14 @@ fn op_update_character(args: &Value) -> Result<Value, String> {
 fn op_list_voices() -> Result<Value, String> {
     Ok(json!({
         "voices": VOICE_IDS,
+        "catalog": VOICE_META
+            .iter()
+            .map(|(id, gender, accent, character)| {
+                json!({"id": id, "gender": gender, "accent": accent, "character": character})
+            })
+            .collect::<Vec<_>>(),
         "default": "",
-        "note": "Set character.voice to one of these ids (or empty = follow the app's narrator voice setting). Voice is an audio id, never a personality description; speaking-style notes belong in the character's prompt fields.",
+        "note": "Set character.voice to one of these ids (or empty = follow the app's narrator voice setting). Voice is an audio id, never a personality description; speaking-style notes belong in the character's prompt fields. When the user does not name a voice, MATCH the character to the catalog: gender and character must fit - a young princess to a bright young voice, a villain to a deep dramatic voice, a mother to a warm emotional voice. Never assign at random; explain the match in your reply.",
     }))
 }
 
@@ -727,7 +733,42 @@ pub fn voice_guide_text() -> &'static str {
 }
 
 /// Narration voice ids available in the app (mirrors src/lib/story.ts VOICES).
+/// Each entry: (id, gender, accent, character - who this voice suits).
 /// Empty string = unset, the page falls back to the narrator voice.
+/// Agents use the catalog to MATCH a character to a fitting voice instead of
+/// assigning at random.
+const VOICE_META: &[(&str, &str, &str, &str)] = &[
+    ("af_heart", "female", "American", "warm and reassuring; the narrator default, gentle heroes"),
+    ("af_alloy", "female", "American", "neutral, steady, businesslike; minor female roles"),
+    ("af_aoede", "female", "American", "airy and melodic; ethereal, dreamy characters"),
+    ("af_bella", "female", "American", "bright and lively; young heroines, cheerful princesses"),
+    ("af_jessica", "female", "American", "playful and expressive; witty, teasing characters"),
+    ("af_kore", "female", "American", "warm, deep, emotional; mothers, queens, heartfelt moments"),
+    ("af_nicole", "female", "American", "soft-spoken and delicate; shy children, quiet girls"),
+    ("af_nova", "female", "American", "energetic and sparkling; eager, fast-talking characters"),
+    ("af_river", "female", "American", "calm and even-toned; composed, androgynous figures"),
+    ("af_sarah", "female", "American", "soft and gentle; kind nurses, caretakers"),
+    ("af_sky", "female", "American", "youthful and breezy; teenagers, sunny friends"),
+    ("am_adam", "male", "American", "deep, steady, authoritative; the male narrator default"),
+    ("am_echo", "male", "American", "measured and analytical; scholars, strategists"),
+    ("am_eric", "male", "American", "warm and heroic; princes, brave leads"),
+    ("am_fenrir", "male", "American", "deep and dramatic; villains, dark heralds, storms"),
+    ("am_liam", "male", "American", "energetic and young; eager boys, messengers"),
+    ("am_michael", "male", "American", "calm, level, trustworthy; captains, officials"),
+    ("am_onyx", "male", "American", "deep and resonant; elders, sages, gods"),
+    ("am_puck", "male", "American", "slow and methodical; ferryman types, quiet oddballs"),
+    ("am_santa", "male", "American", "jolly and round; comic warm old men"),
+    ("bf_alice", "female", "British", "posh and elegant; noble ladies, refined villains"),
+    ("bf_emma", "female", "British", "warm and motherly; stern-but-kind matriarchs"),
+    ("bf_isabella", "female", "British", "refined and poised; aristocrats, headmistresses"),
+    ("bf_lily", "female", "British", "light and youthful; young British girls"),
+    ("bm_daniel", "male", "British", "gravelly and grave; detectives, hardened soldiers"),
+    ("bm_fable", "male", "British", "classic storyteller; bards, aged narrators"),
+    ("bm_george", "male", "British", "warm and dignified; statesmen, kindly elders"),
+    ("bm_lewis", "male", "British", "calm and quiet; librarians, careful thinkers"),
+];
+
+/// Flat id list derived from the catalog (used by the voice enum + validation).
 const VOICE_IDS: &[&str] = &[
     "af_heart", "af_alloy", "af_aoede", "af_bella", "af_jessica", "af_kore", "af_nicole",
     "af_nova", "af_river", "af_sarah", "af_sky", "am_adam", "am_echo", "am_eric", "am_fenrir",

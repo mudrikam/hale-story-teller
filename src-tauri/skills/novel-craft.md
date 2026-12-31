@@ -145,6 +145,17 @@ bodies do whole actions.
 Story text written into the book app must also follow the app's
 voice-script guide (skill: voice-script) and its MCP tools:
 
+- Character voice consistency is a hard rule. Before writing any page:
+  load the book's cast with `list_characters` and use EXACTLY the stored
+  voice ids - each named character always speaks with the voice already
+  stored in their `character.voice`, on every page, never changed,
+  downgraded to narrator, or invented mid-story. If a character has no
+  stored voice yet, MATCH it from the `list_voices` catalog (gender +
+  character fit: bright young heroine -> af_bella, warm queen -> af_kore,
+  dark herald -> am_fenrir, and so on), store it with `create_character` /
+  `update_character` immediately, and keep using it. A character
+  referenced only by their markers still follows the stored cast list,
+  not improvised choices.
 - Call `list_voices` before assigning any character voice; store one
   returned audio id in `character.voice` per character, consistently.
   Never put prose voice/style notes in `character.voice` - those go to
