@@ -246,7 +246,7 @@ export function SettingsView() {
                       <SelectTrigger className="w-44 rounded-full">
                         <SelectValue placeholder="Select voice" />
                       </SelectTrigger>
-                      <SelectContent>
+                      <SelectContent className="max-w-[320px]">
                         <div className="sticky top-0 z-10 bg-popover p-1 pb-2">
                           <Input
                             autoFocus
@@ -268,7 +268,7 @@ export function SettingsView() {
                           return (
                             <SelectItem key={v} value={v}>
                               <span className="flex min-w-0 flex-col">
-                                <span className="font-mono text-xs">{v}</span>
+                                <span className="truncate font-mono text-xs">{v}</span>
                                 {meta && (
                                   <span className="truncate text-[10px] leading-tight text-muted-foreground">
                                     {meta.age} · {meta.character} · grade {meta.grade}
