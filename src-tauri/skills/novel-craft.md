@@ -149,8 +149,11 @@ voice-script guide (skill: voice-script) and its MCP tools:
   load the book's cast with `list_characters` and use EXACTLY the stored
   voice ids - each named character always speaks with the voice already
   stored in their `character.voice`, on every page, never changed,
-  downgraded to narrator, or invented mid-story. If a character has no
-  stored voice yet, MATCH one from the `list_voices` catalog by
+  downgraded to narrator, or invented mid-story. One voice per speaker
+  per page: no two speakers on the same page (the narrator included)
+  may share the same voice id - on collision, assign the new character
+  the next fitting voice from the catalog and store it. If a character
+  has no stored voice yet, MATCH one from the `list_voices` catalog by
   reasoning: gender and accent first, the voice's estimated age second
   (a perceptual estimate from voice analysis, not an official label),
   character traits third, quality grade fourth - and never use a

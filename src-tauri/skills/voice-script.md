@@ -34,6 +34,12 @@ Follow this guide exactly before writing, rewriting, or editing any story text.
      voice. Never assign at random and never contradict the book's
      stored cast.
    - An unknown or misspelled id reads as the narrator and shows a warning.
+   - ONE VOICE PER SPEAKER PER PAGE: within a single page, no two speakers
+     (including the narrator) may share the same voice id - two characters
+     sounding identical in one scene is unreadable to the listener. When a
+     new character would collide with one already on the page, choose the
+     next fitting voice from the catalog (same gender, age, and traits),
+     store it on that character, and keep using it afterward.
 
 3. WHO IS SPEAKING
    - The narration must introduce the speaker before or after the dialogue
