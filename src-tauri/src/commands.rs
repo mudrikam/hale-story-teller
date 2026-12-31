@@ -234,6 +234,10 @@ pub fn complete_setup(
     let econn = Connection::open(engine_dir.join("state.db")).map_err(|e| e.to_string())?;
     econn.execute_batch(include_str!("../migrations/004_model_cards.sql"))
         .map_err(|e| format!("engine state db: {e}"))?;
+    // sync_model_catalog records the version in a settings table; the engine
+    // state DB only runs migration 004, so create that table here too.
+    econn.execute_batch("CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);")
+        .map_err(|e| format!("engine state db: {e}"))?;
     crate::models_manager::sync_catalog(&econn);
 
     app.asset_protocol_scope()
