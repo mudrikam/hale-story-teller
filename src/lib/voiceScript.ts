@@ -60,13 +60,14 @@ export function parseVoiceScript(text: string, knownVoices: Set<string>): ParseR
   for (const m of normalized.matchAll(INLINE_RE)) {
     const id = m[1]
     if (!knownVoices.has(id) && !unknownVoices.includes(id)) unknownVoices.push(id)
-    const before = normalized.slice(last, m.index ?? 0)
-    if (before.trim()) segments.push({ voice: null, text: before })
+    // Keep EVERY span, including whitespace-only ones: the concatenation of
+    // all segment texts must equal the stripped text exactly, or the karaoke
+    // char offsets drift.
+    segments.push({ voice: null, text: normalized.slice(last, m.index ?? 0) })
     segments.push({ voice: id, text: unescape(m[2]) })
     last = (m.index ?? 0) + m[0].length
   }
-  const tail = normalized.slice(last)
-  if (tail.trim()) segments.push({ voice: null, text: tail })
+  segments.push({ voice: null, text: normalized.slice(last) })
   return { segments, unknownVoices }
 }
 

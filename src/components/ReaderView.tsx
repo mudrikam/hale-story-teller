@@ -13,7 +13,8 @@ import { usePlayer } from "@/lib/player"
 import { useTheme } from "@/lib/theme"
 import { useLibrary } from "@/lib/store"
 import { activeUnit, highlightCss, PAPER_GRAIN_URI, READER_FONTS, VOICES } from "@/lib/story"
-import { parseVoiceScript, stripVoiceScript } from "@/lib/voiceScript"
+import { parseVoiceScript, stripVoiceScript, hasVoiceScript } from "@/lib/voiceScript"
+import { synthesizeMultiVoicePage } from "@/lib/multiVoice"
 import type { SentenceUnit } from "@/lib/store"
 import { synthesizeAndSavePage } from "@/lib/ttsEngine"
 import { api, type Word } from "@/lib/api"
@@ -556,14 +557,30 @@ export function ReaderView({
         await updatePageText(page.id, text)
         draftDirty.current = false
       }
-      const units = await synthesizeAndSavePage(
-        book.id,
-        page.id,
-        text,
-        dataRoot,
-        settings.voice,
-        settings.speed,
-      )
+      let units: Word[]
+      if (hasVoiceScript(text)) {
+        // Voice-scripted page: per-segment synthesis, one merged wav, one
+        // unified karaoke timeline. Unknown ids read as narrator (the banner
+        // already says so); genProgress shows per-segment progress.
+        units = await synthesizeMultiVoicePage(
+          book.id,
+          page.id,
+          text,
+          settings.voice,
+          settings.speed,
+          KNOWN_VOICES,
+          (p) => setGenProgress(`${p.label} - ${Math.floor((Date.now() - started) / 1000)}s`),
+        )
+      } else {
+        units = await synthesizeAndSavePage(
+          book.id,
+          page.id,
+          text,
+          dataRoot,
+          settings.voice,
+          settings.speed,
+        )
+      }
       setWords(units)
       setAudioMissing(false)
       await refresh()
