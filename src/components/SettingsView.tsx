@@ -94,13 +94,20 @@ export function SettingsView() {
 
   // The prompt pasted into an AI agent: instructions for DISCOVERING and
   // INSTALLING the app's skills into that agent - not the rules themselves.
+  // The MCP URL is baked in so the agent can connect without asking.
   const agentPrompt = [
     "I am working with the Hale Story Teller app, and it exposes its authoring",
     "skills over MCP. Install its skills into yourself before doing any story",
     "work for me:",
     "",
-    "1. Connect to the app's MCP server (see the app's Settings > Integrations",
-    "   for the URL) if you are not connected yet.",
+    "1. Connect to the Hale Story Teller MCP server:",
+    mcpInfo?.running
+      ? `- URL: ${mcpInfo.url} (HTTP, JSON-RPC 2.0 at the /mcp endpoint; initialize a session first, then call tools).`
+      : "- The app is not running its MCP server right now - ask me to start it in the app's Settings > Integrations, then retry.",
+    "   If your MCP client uses a config file, register it as a remote HTTP",
+    "   server with that URL; if you have no MCP support at all, call the",
+    "   JSON-RPC endpoint directly over HTTP: POST {\"jsonrpc\":\"2.0\",\"id\":1,",
+    "   \"method\":\"initialize\",...} then \"tools/call\".",
     '2. Call the MCP tool "list_skills" to see the available skills',
     '   (currently "voice-script" and "novel-craft").',
     '3. Fetch each skill with "get_skill" and install/persist it in your own',
