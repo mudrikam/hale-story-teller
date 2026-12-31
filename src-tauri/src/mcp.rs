@@ -468,6 +468,17 @@ fn op_update_character(args: &Value) -> Result<Value, String> {
     Ok(json!({"updated": true, "character_id": character_id}))
 }
 
+/// Valid narration voice ids for character.voice. Agents call this BEFORE
+/// setting a character's voice - guessing is how the invalid descriptions
+/// ended up in the column in the first place.
+fn op_list_voices() -> Result<Value, String> {
+    Ok(json!({
+        "voices": VOICE_IDS,
+        "default": "",
+        "note": "Set character.voice to one of these ids (or empty = follow the app's narrator voice setting). Voice is an audio id, never a personality description; speaking-style notes belong in the character's prompt fields.",
+    }))
+}
+
 fn op_delete_character(args: &Value) -> Result<Value, String> {
     let character_id = arg_i64(args, "character_id")?;
     let conn = db()?;
@@ -560,6 +571,7 @@ fn dispatch(name: &str, args: &Value) -> Result<Value, String> {
         "delete_page" => op_delete_page(args),
         "search_pages" => op_search_pages(args),
         "list_characters" => op_list_characters(args),
+        "list_voices" => op_list_voices(),
         "create_character" => op_create_character(args),
         "update_character" => op_update_character(args),
         "delete_character" => op_delete_character(args),
@@ -643,6 +655,7 @@ fn tools() -> Value {
         tool("delete_page", "Delete a page. confirm=true executes.", obj(p(&[("page_id", int()), ("confirm", b())]), json!(["page_id"]))),
         tool("search_pages", "Full-text search across all books (FTS5).", obj(p(&[("query", s())]), json!(["query"]))),
         tool("list_characters", "List characters of a book (full metadata).", obj(p(&[("book_id", int())]), json!(["book_id"]))),
+        tool("list_voices", "List all valid TTS voice ids for a character's voice field. ALWAYS call this before setting or fixing a character voice - never guess an id.", obj(p(&[]), json!([]))),
         tool("create_character", "Create a character: name required; role/description/age/appearance/notes optional; voice MUST be a voice id chosen from the voice enum (empty = narrator default), never a personality description.", obj(p(&[("book_id", int()), ("name", s()), ("role", os()), ("description", os()), ("age", os()), ("appearance", os()), ("voice", voice_schema()), ("notes", os())]), json!(["book_id", "name"]))),
         tool("update_character", "Update any character fields (pass only what changes). voice MUST be a voice id from the voice enum (empty = narrator default), never a personality description.", obj(p(&[("character_id", int()), ("name", os()), ("role", os()), ("description", os()), ("age", os()), ("appearance", os()), ("voice", voice_schema()), ("notes", os())]), json!(["character_id"]))),
         tool("delete_character", "Delete a character. confirm=true executes.", obj(p(&[("character_id", int()), ("confirm", b())]), json!(["character_id"]))),
