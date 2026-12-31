@@ -431,6 +431,7 @@ fn op_create_character(args: &Value) -> Result<Value, String> {
     let age = arg_str(args, "age").unwrap_or_default();
     let appearance = arg_str(args, "appearance").unwrap_or_default();
     let voice = arg_str(args, "voice").unwrap_or_default();
+    validate_voice(&voice)?;
     let notes = arg_str(args, "notes").unwrap_or_default();
     exec(
         &conn,
@@ -449,6 +450,9 @@ fn op_update_character(args: &Value) -> Result<Value, String> {
         if let Some(v) = arg_str(args, key) {
             if key == "name" && v.trim().is_empty() {
                 return Err("name cannot be empty".into());
+            }
+            if key == "voice" {
+                validate_voice(&v)?;
             }
             sets.push(format!("{key} = ?"));
             vals.push(Box::new(v));
@@ -664,6 +668,20 @@ const VOICE_IDS: &[&str] = &[
     "am_liam", "am_michael", "am_onyx", "am_puck", "am_santa", "bf_alice", "bf_emma",
     "bf_isabella", "bf_lily", "bm_daniel", "bm_fable", "bm_george", "bm_lewis",
 ];
+
+/// Server-side guard: the voice column is a TTS voice id, never prose. Schema
+/// enums are advisory only - agents can (and do) ignore them, so the op layer
+/// rejects anything that is not a known voice id (or empty = narrator default).
+fn validate_voice(voice: &str) -> Result<(), String> {
+    if voice.is_empty() || VOICE_IDS.contains(&voice) {
+        return Ok(());
+    }
+    Err(format!(
+        "Invalid voice \"{}\": it must be a TTS voice id from the enum, not a personality or speaking-style description. Valid ids: {}. For speaking-style notes use the character's prompt fields (set_prompt) instead.",
+        voice,
+        VOICE_IDS.join(", ")
+    ))
+}
 
 /// Schema for character voice fields: an enum CHOICE, never free text.
 /// Agents kept filling this with personality descriptions - the schema now
