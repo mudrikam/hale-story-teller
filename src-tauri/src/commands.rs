@@ -3,7 +3,7 @@ use std::sync::Mutex;
 
 use base64::Engine as _;
 use rusqlite::{Connection, OptionalExtension};
-use serde_json::json;
+use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::db;
@@ -511,6 +511,16 @@ pub fn update_chapter_title(state: State<AppState>, id: i64, title: String) -> R
 #[tauri::command]
 pub fn voice_guide() -> Result<String, String> {
     Ok(crate::mcp::voice_guide_text().to_string())
+}
+
+#[tauri::command]
+pub fn skills_all() -> Result<Value, String> {
+    Ok(json!(crate::mcp::SKILLS
+        .iter()
+        .map(|(id, title, description, text)| {
+            json!({"id": id, "title": title, "description": description, "text": text})
+        })
+        .collect::<Vec<_>>()))
 }
 
 #[tauri::command]

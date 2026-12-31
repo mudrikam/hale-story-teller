@@ -483,6 +483,25 @@ fn op_get_voice_guide() -> Result<Value, String> {
     Ok(json!({"guide": voice_guide_text()}))
 }
 
+fn op_list_skills() -> Result<Value, String> {
+    Ok(json!({
+        "skills": SKILLS
+            .iter()
+            .map(|(id, title, description, _)| json!({"id": id, "title": title, "description": description}))
+            .collect::<Vec<_>>(),
+        "note": "Fetch each skill's full text with get_skill before any story work.",
+    }))
+}
+
+fn op_get_skill(args: &Value) -> Result<Value, String> {
+    let id = args.get("id").and_then(|v| v.as_str()).ok_or("missing id")?;
+    let s = SKILLS
+        .iter()
+        .find(|(sid, _, _, _)| *sid == id)
+        .ok_or_else(|| format!("unknown skill id: {id} - call list_skills first"))?;
+    Ok(json!({"id": s.0, "title": s.1, "text": s.3}))
+}
+
 fn op_delete_character(args: &Value) -> Result<Value, String> {
     let character_id = arg_i64(args, "character_id")?;
     let conn = db()?;
@@ -577,6 +596,8 @@ fn dispatch(name: &str, args: &Value) -> Result<Value, String> {
         "list_characters" => op_list_characters(args),
         "list_voices" => op_list_voices(),
         "get_voice_guide" => op_get_voice_guide(),
+        "list_skills" => op_list_skills(),
+        "get_skill" => op_get_skill(args),
         "create_character" => op_create_character(args),
         "update_character" => op_update_character(args),
         "delete_character" => op_delete_character(args),
@@ -662,6 +683,8 @@ fn tools() -> Value {
         tool("list_characters", "List characters of a book (full metadata).", obj(p(&[("book_id", int())]), json!(["book_id"]))),
         tool("list_voices", "List all valid TTS voice ids for a character's voice field. ALWAYS call this before setting or fixing a character voice - never guess an id.", obj(p(&[]), json!([]))),
         tool("get_voice_guide", "The voice-script authoring guide. ALWAYS call this before writing, rewriting, or editing any story text - it defines the @voice{...} marker syntax, attribution rules, and voice assignment.", obj(p(&[]), json!([]))),
+        tool("list_skills", "List all authoring skills (id, title, description) the agent must load before story work - includes the novel craft and voice-script guides.", obj(p(&[]), json!([]))),
+        tool("get_skill", "Fetch the full text of one skill by id (from list_skills). Load every skill before writing, rewriting, or editing story text.", obj(p(&[("id", s())]), json!(["id"]))),
         tool("create_character", "Create a character: name required; role/description/age/appearance/notes optional; voice MUST be a voice id chosen from the voice enum (empty = narrator default), never a personality description.", obj(p(&[("book_id", int()), ("name", s()), ("role", os()), ("description", os()), ("age", os()), ("appearance", os()), ("voice", voice_schema()), ("notes", os())]), json!(["book_id", "name"]))),
         tool("update_character", "Update any character fields (pass only what changes). voice MUST be a voice id from the voice enum (empty = narrator default), never a personality description.", obj(p(&[("character_id", int()), ("name", os()), ("role", os()), ("description", os()), ("age", os()), ("appearance", os()), ("voice", voice_schema()), ("notes", os())]), json!(["character_id"]))),
         tool("delete_character", "Delete a character. confirm=true executes.", obj(p(&[("character_id", int()), ("confirm", b())]), json!(["character_id"]))),
@@ -679,46 +702,28 @@ fn tool(name: &str, description: &str, schema: Value) -> Value {
     json!({"name": name, "description": description, "inputSchema": schema})
 }
 
-/// The voice-script authoring guide agents must follow before touching story
-/// text. Served over MCP (get_voice_guide) and displayed in Settings >
-/// Integrations (commands::voice_guide) - single source of truth.
+/// Skills embedded at build time from src-tauri/skills/*.md - edit the files,
+/// rebuild, and every MCP client picks up the new text. (id, title, description)
+/// The markdown body is returned as-is by get_skill.
+pub const SKILLS: &[(&str, &str, &str, &str)] = &[
+    (
+        "voice-script",
+        "Voice Script Authoring Guide",
+        "Marker syntax (@voice{...}), attribution rules, and voice assignment for dialogue in story pages.",
+        include_str!("../skills/voice-script.md"),
+    ),
+    (
+        "novel-craft",
+        "Novel Craft",
+        "Novel craft and anti-slop rules for fiction writing: output contract, rewrite discipline, banned phrases, clarity and register rules, and book-app MCP procedure.",
+        include_str!("../skills/novel-craft.md"),
+    ),
+];
+
+/// The voice-script authoring guide (skill "voice-script") - kept as its own
+/// tool so existing agent prompts keep working.
 pub fn voice_guide_text() -> &'static str {
-    r#"HALE STORY TELLER - VOICE SCRIPT AUTHORING GUIDE
-
-Follow this guide exactly before writing, rewriting, or editing any story text.
-
-1. VOICE MARKERS
-   - Inline (works anywhere, even mid-paragraph):
-       @voice-id{spoken dialogue}
-   - Line shorthand (whole line = dialogue):
-       @voice-id: dialogue for the rest of this line
-   - Text OUTSIDE markers is narration and is read with the narrator voice.
-
-2. VOICE IDS
-   - Call the list_voices tool FIRST. Only ids from that list are valid.
-   - One character = one voice id, used consistently on every page.
-   - An unknown or misspelled id reads as the narrator and shows a warning.
-
-3. WHO IS SPEAKING
-   - The narration must introduce the speaker before or after the dialogue
-     ("the ferryman said...", "Rinka looked up.") so a listener always knows
-     who is talking. Never leave dialogue unattributed.
-
-4. RULES
-   - Do NOT nest markers inside markers.
-   - Do NOT mix the line shorthand and an inline marker in the same line.
-   - Braces inside dialogue are escaped: \{ and \}
-   - Quotes inside dialogue are free ("...", '...').
-   - Dialogue is always displayed and exported WITH quotes - never add doubles.
-
-5. CHARACTER VOICES
-   - characters.voice is a TTS voice id from list_voices (or empty = narrator).
-   - NEVER put a personality or speaking-style description in character.voice;
-     speaking-style notes belong in the character's prompt fields (set_prompt).
-
-6. EXPORTS
-   - File exports (TXT/DOCX/PDF/ZIP) strip the markers automatically.
-   - Never remove markers from page.text yourself - the app needs them."#
+    include_str!("../skills/voice-script.md")
 }
 
 /// Narration voice ids available in the app (mirrors src/lib/story.ts VOICES).

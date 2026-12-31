@@ -198,6 +198,8 @@ export const api = {
   exportBook: (bookId: number, format: string, dest: string) =>
     call<string>("export_book", { bookId, format, dest }),
   getVoiceGuide: () => call<string>("voice_guide"),
+  getSkills: () =>
+    call<{ id: string; title: string; description: string; text: string }[]>("skills_all"),
   setPrompt: (entityKind: string, entityId: number, field: string, value: string) =>
     call<void>("set_prompt", { entityKind, entityId, field, value }),
   getPrompts: (entityKind: string, entityId: number) =>

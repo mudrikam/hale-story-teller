@@ -133,6 +133,7 @@ pub fn run() {
             export::export_book_zip,
             commands::export_book,
             commands::voice_guide,
+            commands::skills_all,
             models_manager::model_cards_list,
             models_manager::model_install,
             models_manager::model_delete,
