@@ -638,36 +638,39 @@ export function ReaderView({
   const staleNarration = ready && words.length > 0 && tailUnspoken.length > 2
 
   // Karaoke segments: highlight spans plus the plain text between them.
-  const segments: { key: number; text: string; unit: number }[] = []
+  const segments: { key: string; text: string; unit: number }[] = []
   if (ready && displayUnits.length) {
     let cursor = 0
     displayUnits.forEach((w, i) => {
       if (w.charStart < 0 || w.charStart < cursor) return
       if (w.charStart > cursor) {
-        segments.push({ key: segments.length, text: displayText.slice(cursor, w.charStart), unit: -1 })
+        segments.push({ key: `n${segments.length}`, text: displayText.slice(cursor, w.charStart), unit: -1 })
       }
       segments.push({
-        key: segments.length,
+        key: `u${i}`,
         text: displayText.slice(w.charStart, w.charEnd),
         unit: i,
       })
       cursor = w.charEnd
     })
     if (cursor < displayText.length) {
-      segments.push({ key: segments.length, text: displayText.slice(cursor), unit: -1 })
+      segments.push({ key: `n${segments.length}`, text: displayText.slice(cursor), unit: -1 })
     }
   }
 
   // No timing rows yet, or a DRAFT page (never narrated): fall back to the
   // plain page text so both render paths share the same paragraph layout.
   if (!segments.length && displayText) {
-    segments.push({ key: 0, text: displayText, unit: -1 })
+    segments.push({ key: "n0", text: displayText, unit: -1 })
   }
 
   // Paragraph blocks: blank lines split the highlight segments into real <p>
   // blocks. Multi-line prose gets a first-line indent; single-line blocks and
   // dialogues stay unindented and keep their line breaks.
-  const paras: { key: number; segs: typeof segments; indent: boolean }[] = []
+  // React keys are namespaced per kind ("u" = highlight unit, "n" = narrator
+  // text span + part index) - numeric keys collided on word-heavy pages
+  // (e.g. narrator key 1*100 vs word key 100).
+  const paras: { key: number; segs: { key: string; text: string; unit: number }[]; indent: boolean }[] = []
   if (segments.length) {
     let cur: typeof segments = []
     const flush = () => {
@@ -690,7 +693,7 @@ export function ReaderView({
           flush()
           cur = []
         }
-        if (part) cur.push({ ...seg, key: seg.key * 100 + i, text: part })
+        if (part) cur.push({ ...seg, key: `${seg.key}-${i}`, text: part })
       })
     }
     flush()
