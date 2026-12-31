@@ -16,6 +16,7 @@ import {
   BookOpen,
   ChevronLeft,
   ChevronRight,
+  ChevronsDown,
   LoaderCircle,
   Pause,
   Play,
@@ -78,6 +79,9 @@ interface PlayerCtx {
   /** Generation state published by the reader for the shared bar. */
   gen: GenState | null
   setGen: (g: GenState | null) => void
+  /** Player bar minimized into the sidebar as a compact now-playing widget. */
+  minimized: boolean
+  setMinimized: (b: boolean) => void
 }
 
 const Ctx = createContext<PlayerCtx | null>(null)
@@ -97,6 +101,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const [duration, setDuration] = useState(0)
   const [volume, setVolumeState] = useState(1)
   const [muted, setMutedState] = useState(false)
+  const [minimized, setMinimized] = useState(false)
   const pendingPlay = useRef(false)
   const pendingAt = useRef(0)
   const onEndedRef = useRef<(() => void) | null>(null)
@@ -211,8 +216,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       onError,
       gen,
       setGen,
+      minimized,
+      setMinimized,
     }),
-    [page, playing, duration, volume, muted, load, setPageInfo, toggle, play, pause, seek, el, onEnded, onError, gen],
+    [page, playing, duration, volume, muted, load, setPageInfo, toggle, play, pause, seek, el, onEnded, onError, gen, minimized],
   )
 
   return (
@@ -308,6 +315,8 @@ export function PlayerBar({
   const next = idx >= 0 && idx < flat.length - 1 ? flat[idx + 1] : null
   const duration = player.duration
   const gen = player.gen
+  // Minimized: the sidebar shows the now-playing widget instead of this bar.
+  if (player.minimized) return null
 
   return (
     <div className="flex shrink-0 items-center gap-3 border-t bg-card px-6 py-3">
@@ -494,6 +503,16 @@ export function PlayerBar({
           {gen?.disabled && gen.hint && !gen.generating && (
             <span className="shrink-0 text-xs text-muted-foreground">{gen.hint}</span>
           )}
+          <Hint label="Minimize player to sidebar">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="rounded-full"
+              onClick={() => player.setMinimized(true)}
+            >
+              <ChevronsDown />
+            </Button>
+          </Hint>
         </>
       )}
     </div>

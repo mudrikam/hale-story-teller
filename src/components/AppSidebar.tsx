@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react"
-import { ChevronRight, BookOpen, FileText, Home, Moon, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings, Sun } from "lucide-react"
+import { ChevronRight, BookOpen, ChevronsUp, FileText, Home, Moon, PanelLeftClose, PanelLeftOpen, Pause, Play, Plus, Search, Settings, Sun } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useTheme } from "@/lib/theme"
 import { Button } from "@/components/ui/button"
@@ -23,6 +23,7 @@ import { Hint, InlineRename, useContextMenu } from "@/components/inline"
 import { exportBookZipFlow, exportChapterZipFlow, exportPageZipFlow, useExportFlows } from "@/lib/export"
 import { ConfirmDialog, ErrorDialog, ExportDoneDialog, ExportingToast, NewBookDialog } from "@/components/dialogs"
 import { PromptDialog } from "@/components/PromptDialog"
+import { usePlayer } from "@/lib/player"
 import { useLibrary } from "@/lib/store"
 import { useSidebar } from "@/components/ui/sidebar"
 import type { View } from "@/lib/nav"
@@ -54,6 +55,7 @@ export function AppSidebar({
   const { openMenu, menuNode } = useContextMenu()
   const { toggleSidebar, state: sidebarState } = useSidebar()
   const { theme, setTheme } = useTheme()
+  const player = usePlayer()
   const [appVersion, setAppVersion] = useState("")
   useEffect(() => {
     import("@tauri-apps/api/app")
@@ -443,6 +445,48 @@ export function AppSidebar({
         </SidebarGroup>
       </SidebarContent>
       <SidebarFooter className="gap-0 pb-2">
+        {player.minimized && player.page && (
+          <div className={cn("mb-1 rounded-md border bg-card px-1.5 py-1", collapsed && "px-1")}>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={player.toggle}
+                title={player.playing ? "Pause" : "Play"}
+                className="grid size-7 shrink-0 place-items-center rounded-full hover:bg-accent"
+              >
+                {player.playing ? <Pause className="size-4" /> : <Play className="size-4" />}
+              </button>
+              {!collapsed && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    navigate({
+                      name: "reader",
+                      bookId: player.page!.bookId,
+                      chapterId: player.page!.chapterId,
+                      pageId: player.page!.pageId,
+                    })
+                  }
+                  title="Open page"
+                  className="min-w-0 flex-1 text-left"
+                >
+                  <div className="truncate text-xs font-medium leading-tight">{player.page.title}</div>
+                  <div className="truncate text-[10px] leading-tight text-muted-foreground">
+                    {player.page.bookTitle}
+                  </div>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => player.setMinimized(false)}
+                title="Restore player"
+                className="grid size-7 shrink-0 place-items-center rounded-full hover:bg-accent"
+              >
+                <ChevronsUp className="size-4" />
+              </button>
+            </div>
+          </div>
+        )}
         <button
           type="button"
           onClick={toggleSidebar}
