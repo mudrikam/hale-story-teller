@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { Check, ChevronLeft, ChevronRight, ClipboardPaste, Copy, Pencil, Plus, Tag, Trash2 } from "lucide-react"
+import { AlertTriangle, Check, ChevronLeft, ChevronRight, ClipboardPaste, Copy, Pencil, Plus, Tag, Trash2 } from "lucide-react"
 import { convertFileSrc } from "@tauri-apps/api/core"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
@@ -12,7 +12,8 @@ import { PromptDialog } from "@/components/PromptDialog"
 import { usePlayer } from "@/lib/player"
 import { useTheme } from "@/lib/theme"
 import { useLibrary } from "@/lib/store"
-import { activeUnit, highlightCss, PAPER_GRAIN_URI, READER_FONTS } from "@/lib/story"
+import { activeUnit, highlightCss, PAPER_GRAIN_URI, READER_FONTS, VOICES } from "@/lib/story"
+import { parseVoiceScript, stripVoiceScript } from "@/lib/voiceScript"
 import type { SentenceUnit } from "@/lib/store"
 import { synthesizeAndSavePage } from "@/lib/ttsEngine"
 import { api, type Word } from "@/lib/api"
@@ -20,6 +21,9 @@ import type { View } from "@/lib/nav"
 
 /** Cross-navigation intent (ReaderView remounts per page via key={view.pageId}). */
 let pendingAuto: "play" | "gen" | null = null
+
+/** All valid voice ids for @voice{...} markers (character voices share this set). */
+const KNOWN_VOICES = new Set<string>(VOICES)
 
 export function ReaderView({
   view,
@@ -293,6 +297,9 @@ export function ReaderView({
 
   const displayUnits = useMemo(() => {
     if (!page) return []
+    // Karaoke char offsets are computed against the STRIPPED text (the same
+    // text the engine synthesized and the reader displays).
+    const cleanLen = stripVoiceScript(page.text).length
     const unit = (u: { start: number; end: number; char_start: number; char_end: number }) => ({
       start: u.start,
       end: u.end,
@@ -303,7 +310,7 @@ export function ReaderView({
       // No narration rows (lost/failed generation) -> still show the whole
       // text as one plain segment instead of a blank page.
       if (!words.length) {
-        return [{ start: 0, end: 0, charStart: 0, charEnd: page.text.length }]
+        return [{ start: 0, end: 0, charStart: 0, charEnd: cleanLen }]
       }
       return words.map(unit)
     }
@@ -587,6 +594,11 @@ export function ReaderView({
 
   if (!book || !chapter || !page) return null
 
+  // Voice script: the display/karaoke base is the STRIPPED text; markers only
+  // live in page.text and the editor. Unknown ids surface as a banner.
+  const displayText = stripVoiceScript(page.text)
+  const { unknownVoices } = parseVoiceScript(page.text, KNOWN_VOICES)
+
   // Karaoke segments: highlight spans plus the plain text between them.
   const segments: { key: number; text: string; unit: number }[] = []
   if (ready && displayUnits.length) {
@@ -594,24 +606,24 @@ export function ReaderView({
     displayUnits.forEach((w, i) => {
       if (w.charStart < 0 || w.charStart < cursor) return
       if (w.charStart > cursor) {
-        segments.push({ key: segments.length, text: page.text.slice(cursor, w.charStart), unit: -1 })
+        segments.push({ key: segments.length, text: displayText.slice(cursor, w.charStart), unit: -1 })
       }
       segments.push({
         key: segments.length,
-        text: page.text.slice(w.charStart, w.charEnd),
+        text: displayText.slice(w.charStart, w.charEnd),
         unit: i,
       })
       cursor = w.charEnd
     })
-    if (cursor < page.text.length) {
-      segments.push({ key: segments.length, text: page.text.slice(cursor), unit: -1 })
+    if (cursor < displayText.length) {
+      segments.push({ key: segments.length, text: displayText.slice(cursor), unit: -1 })
     }
   }
 
   // No timing rows yet, or a DRAFT page (never narrated): fall back to the
   // plain page text so both render paths share the same paragraph layout.
-  if (!segments.length && page.text) {
-    segments.push({ key: 0, text: page.text, unit: -1 })
+  if (!segments.length && displayText) {
+    segments.push({ key: 0, text: displayText, unit: -1 })
   }
 
   // Paragraph blocks: blank lines split the highlight segments into real <p>
@@ -808,6 +820,14 @@ export function ReaderView({
           </Hint>
         </div>
       </div>
+
+      {unknownVoices.length > 0 && (
+        <div className="flex shrink-0 items-center gap-2 bg-amber-500 px-6 py-2 text-xs font-medium text-black">
+          <AlertTriangle className="size-3.5 shrink-0" />
+          Unknown voice {unknownVoices.map((v) => `"@${v}"`).join(", ")} - those parts will read as the
+          narrator voice. Fix the marker (e.g. @af_heart&#123;...&#125;).
+        </div>
+      )}
 
       {ready && !editing && !!page?.text.trim() ? (
         <div className="relative flex-1 min-h-0">
