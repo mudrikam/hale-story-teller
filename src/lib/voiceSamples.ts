@@ -40,7 +40,7 @@ const VOICE_SAMPLES: Record<string, { intro: string; line: string }> = {
   },
   af_nova: {
     intro: "Nova here! I bring the energy - every chapter feels like the good part",
-    line: "Guys. GUYS. I found something - you have to see this.",
+    line: "Guys. I found something - you have to see this.",
   },
   af_river: {
     intro: "I'm River - calm and clear, a steady current through long nights",
