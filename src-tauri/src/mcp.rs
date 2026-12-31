@@ -476,16 +476,16 @@ fn op_list_voices() -> Result<Value, String> {
         "voices": VOICE_IDS,
         "catalog": VOICE_META
             .iter()
-            .map(|(id, gender, accent, character, grade, usable)| {
+            .map(|(id, gender, accent, character, age, grade, usable)| {
                 json!({
                     "id": id, "gender": gender, "accent": accent,
-                    "character": character, "grade": grade,
+                    "character": character, "age": age, "grade": grade,
                     "usable_as_character_audio": usable,
                 })
             })
             .collect::<Vec<_>>(),
         "default": "",
-        "note": "Set character.voice to one of these ids (or empty = follow the app's narrator voice setting). Voice is an audio id, never a personality description; speaking-style notes belong in the character's prompt fields. To choose a voice for a character: match gender and accent to the character as the story establishes them, weigh the character traits (warm/energetic/solemn/whisper-like) against the character's temperament, and prefer a higher grade for voices that must carry long dialogue. usable_as_character_audio=false marks whisper-like voices - narration and atmosphere only, never a character's speaking voice. There are no preset role-to-voice mappings; reason from the catalog and explain your choice.",
+        "note": "Set character.voice to one of these ids (or empty = follow the app's narrator voice setting). Voice is an audio id, never a personality description; speaking-style notes belong in the character's prompt fields. To choose a voice for a character: match gender, accent, and AGE to the character as the story establishes them (age is a perceptual estimate from voice analysis, not an official label), then weigh character traits (warm/energetic/solemn/whisper-like) against the character's temperament, and prefer a higher grade for voices that must carry long dialogue. usable_as_character_audio=false marks whisper-like voices - narration and atmosphere only, never a character's speaking voice. There are no preset role-to-voice mappings; reason from the catalog and explain your choice.",
     }))
 }
 
@@ -737,41 +737,42 @@ pub fn voice_guide_text() -> &'static str {
 }
 
 /// Narration voice ids available in the app (mirrors src/lib/story.ts VOICES).
-/// Each entry: (id, gender, accent, character traits, official grade, usable
-/// as character audio). Traits are the model's own voice-card descriptions;
-/// grades are Kokoro's VOICES.md (higher = better trained). usable=false marks
-/// whisper-like voices - narration/atmosphere only, never character audio.
-/// Agents MATCH a character to a voice by reading these traits; no preset
-/// role assignments, no locking.
-const VOICE_META: &[(&str, &str, &str, &str, &str, bool)] = &[
-    ("af_heart", "female", "American", "expressive, friendly", "A", true),
-    ("af_bella", "female", "American", "expressive, clear, thoughtful", "A-", true),
-    ("af_nicole", "female", "American", "soft-spoken, elegant, calm; whisper-like", "B-", false),
-    ("af_alloy", "female", "American", "calm, professional, clear", "C", true),
-    ("af_aoede", "female", "American", "warm, energetic, confident", "C+", true),
-    ("af_jessica", "female", "American", "friendly, expressive, professional", "D", true),
-    ("af_kore", "female", "American", "friendly, warm, emotional", "C+", true),
-    ("af_nova", "female", "American", "energetic, positive, professional", "C", true),
-    ("af_river", "female", "American", "calm, clear, professional", "D", true),
-    ("af_sarah", "female", "American", "bright, confident, powerful", "C+", true),
-    ("af_sky", "female", "American", "energetic, friendly, expressive", "C-", true),
-    ("am_adam", "male", "American", "natural, calm, professional", "F+", true),
-    ("am_echo", "male", "American", "deep, powerful, clear", "D", true),
-    ("am_eric", "male", "American", "authoritative, steady, professional", "D", true),
-    ("am_fenrir", "male", "American", "clear, measured, powerful", "C+", true),
-    ("am_liam", "male", "American", "warm, calm, natural", "D", true),
-    ("am_michael", "male", "American", "raspy, warm, slow", "C+", true),
-    ("am_onyx", "male", "American", "deep, solemn, powerful", "D", true),
-    ("am_puck", "male", "American", "slow, methodical", "C+", true),
-    ("am_santa", "male", "American", "energetic, cheerful, enthusiastic", "D-", true),
-    ("bf_alice", "female", "British", "elegant, clear, cultured", "D", true),
-    ("bf_emma", "female", "British", "professional, calm, structured", "B-", true),
-    ("bf_isabella", "female", "British", "warm, lively, noble", "C", true),
-    ("bf_lily", "female", "British", "refined, sweet, elegant", "D", true),
-    ("bm_daniel", "male", "British", "clear, professional, authoritative", "D", true),
-    ("bm_fable", "male", "British", "powerful, deep, dramatic", "C", true),
-    ("bm_george", "male", "British", "dignified, steady, formal", "C", true),
-    ("bm_lewis", "male", "British", "authoritative, thoughtful, clear", "D+", true),
+/// Each entry: (id, gender, accent, character, age, grade, usable as
+/// character audio). Character traits, ages, and pacing are perceptual
+/// estimates from voice analysis (VoiceRankings via the Kokoro English Voice
+/// Quality Report), not official labels; grades ARE official (Kokoro
+/// VOICES.md, higher = better trained). usable=false marks whisper-like
+/// voices - narration/atmosphere only, never character audio. Agents MATCH a
+/// character to a voice by reading these fields; no preset role assignments.
+const VOICE_META: &[(&str, &str, &str, &str, &str, &str, bool)] = &[
+    ("af_heart", "female", "American", "warm, conversational, breathy, relaxed", "young adult", "A", true),
+    ("af_bella", "female", "American", "natural, intimate, slightly husky, vocal fry", "young adult", "A-", true),
+    ("af_nicole", "female", "American", "whisper-soft, deeply intimate, ASMR-like, very breathy, very slow", "mature adult", "B-", false),
+    ("af_alloy", "female", "American", "bright, cheerful, crisp, fast", "mature adult", "C", true),
+    ("af_aoede", "female", "American", "warm, velvety, intimate, empathetic", "young adult", "C+", true),
+    ("af_jessica", "female", "American", "bright, energetic, breathy, fast", "young adult", "D", true),
+    ("af_kore", "female", "American", "warm, empathetic, calm, professional", "mature adult", "C+", true),
+    ("af_nova", "female", "American", "polished, professional, clear, fast", "young adult", "C", true),
+    ("af_river", "female", "American", "relaxed, textured, casual, fast", "young adult", "D", true),
+    ("af_sarah", "female", "American", "polite, approachable, clean", "young adult", "C+", true),
+    ("af_sky", "female", "American", "professional, smooth, consistent, fast", "mature adult", "C-", true),
+    ("am_adam", "male", "American", "polished, trustworthy, neighborly, clean, fast", "mature adult", "F+", true),
+    ("am_echo", "male", "American", "soft, intimate, breathy baritone, gentle, reassuring", "young adult", "D", true),
+    ("am_eric", "male", "American", "relaxed, modern, slight huskiness, authentic, fast", "young adult", "D", true),
+    ("am_fenrir", "male", "American", "confident, energetic, velvety, upbeat", "young adult", "C+", true),
+    ("am_liam", "male", "American", "cheerful, articulate, crisp, very fast", "young adult", "D", true),
+    ("am_michael", "male", "American", "deep, warm, grounded, calm, authoritative, deliberate pace", "mature adult", "C+", true),
+    ("am_onyx", "male", "American", "deep, resonant, patient, calm", "mature adult", "D", true),
+    ("am_puck", "male", "American", "youthful, enthusiastic, bouncy, eager", "young adult", "C+", true),
+    ("am_santa", "male", "American", "rich, jolly, theatrical, grandfatherly", "senior", "D-", true),
+    ("bf_alice", "female", "British", "polished, articulate, RP accent, glass-like texture", "young adult", "D", true),
+    ("bf_emma", "female", "British", "polished, inviting, clear, friendly, fast", "young adult", "B-", true),
+    ("bf_isabella", "female", "British", "warm, articulate, gentle breathiness, lively", "young adult", "C", true),
+    ("bf_lily", "female", "British", "polished, articulate, calm", "young adult", "D", true),
+    ("bm_daniel", "male", "British", "crisp, articulate, modern, professional, fast", "young adult", "D", true),
+    ("bm_fable", "male", "British", "refined, velvety, storytelling cadence, intimate, sophisticated", "young adult", "C", true),
+    ("bm_george", "male", "British", "distinguished, polished, reassuring, calm, authoritative, steady", "mature adult", "C", true),
+    ("bm_lewis", "male", "British", "deep, sophisticated, calm, composed", "mature adult", "D+", true),
 ];
 
 /// Flat id list derived from the catalog (used by the voice enum + validation).

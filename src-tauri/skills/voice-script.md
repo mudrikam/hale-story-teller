@@ -21,9 +21,12 @@ Follow this guide exactly before writing, rewriting, or editing any story text.
      catalog and explain your choice in your reply. Weigh in this order:
        1. gender and accent - must match the character as the story
           establishes them
-       2. character traits (warm / energetic / solemn / whisper-like /
+       2. age (young adult / mature adult / senior - a perceptual estimate
+          from voice analysis, not an official label) - must match the
+          character's apparent age
+       3. character traits (warm / energetic / solemn / whisper-like /
           expressive) - must fit the character's temperament
-       3. grade - prefer a higher grade for voices that carry long
+       4. grade - prefer a higher grade for voices that carry long
           dialogue or full chapters
      There are NO preset role-to-voice mappings: judge each character on
      its own traits. usable_as_character_audio=false marks whisper-like
