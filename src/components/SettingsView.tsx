@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react"
-import { Copy, Cpu, FolderOpen, Image as ImageIcon, Plus, RotateCcw, Search, Trash2 } from "lucide-react"
+import { Copy, Cpu, FolderOpen, Image as ImageIcon, LoaderCircle, Play, Plus, RotateCcw, Search, Trash2 } from "lucide-react"
 import { openPath } from "@tauri-apps/plugin-opener"
 import { open } from "@tauri-apps/plugin-dialog"
 import { convertFileSrc } from "@tauri-apps/api/core"
@@ -10,10 +10,12 @@ import { Slider } from "@/components/ui/slider"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { ErrorDialog, LibrarySwitchDialog, type SwitchDialogState } from "@/components/dialogs"
+import { Hint } from "@/components/inline"
 import { ModelsSection } from "@/components/ModelsSection"
 import { useLibrary } from "@/lib/store"
 import { useTheme, type Theme } from "@/lib/theme"
 import { HIGHLIGHT_MODES, PAPER_GRAIN_URI, PAPER_PRESETS_DARK, PAPER_PRESETS_LIGHT, READER_FONTS, THEME_COLOR_PRESETS, VOICES, DEFAULT_SETTINGS, highlightCss } from "@/lib/story"
+import { sampleForVoice } from "@/lib/voiceSamples"
 import { cn } from "@/lib/utils"
 
 const THEMES: { value: Theme; label: string }[] = [
@@ -33,7 +35,7 @@ const TABS = [
 type TabId = (typeof TABS)[number]["id"]
 
 export function SettingsView() {
-  const { settings, setSetting, dataRoot, engineRoot, switchLibrary, refresh } = useLibrary()
+  const { settings, setSetting, dataRoot, engineRoot, switchLibrary, refresh, modelReady } = useLibrary()
   const { theme, setTheme, resolvedTheme } = useTheme()
   const [error, setError] = useState<string | null>(null)
   const [libs, setLibs] = useState<AppConfig | null>(null)
@@ -50,6 +52,25 @@ export function SettingsView() {
   const [mcpPort, setMcpPort] = useState("8765")
   const [tab, setTab] = useState<TabId>("models")
   const [voiceQuery, setVoiceQuery] = useState("")
+  const [testingVoice, setTestingVoice] = useState(false)
+
+  // Generate a short self-introduction sample with the current voice + speed
+  // and play it immediately (blob URL - nothing touches the library pages).
+  const testVoice = () => {
+    if (testingVoice) return
+    setTestingVoice(true)
+    api
+      .ttsGenerate(sampleForVoice(settings.voice), settings.voice, settings.speed)
+      .then(async (res) => {
+        const bytes = Uint8Array.from(atob(res.wav_b64), (c) => c.charCodeAt(0))
+        const url = URL.createObjectURL(new Blob([bytes], { type: "audio/wav" }))
+        const audio = new Audio(url)
+        audio.onended = () => URL.revokeObjectURL(url)
+        await audio.play()
+      })
+      .catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)))
+      .finally(() => setTestingVoice(false))
+  }
 
   const filteredVoices = useMemo(
     () =>
@@ -176,40 +197,53 @@ export function SettingsView() {
                     <div className="text-sm font-medium">Voice</div>
                     <div className="text-xs text-muted-foreground">Narrator voice model</div>
                   </div>
-                  <Select
-                    value={settings.voice}
-                    onValueChange={(v) => run(() => setSetting("voice", v))}
-                    onOpenChange={(open) => {
-                      if (!open) setVoiceQuery("")
-                    }}
-                  >
-                    <SelectTrigger className="w-44 rounded-full">
-                      <SelectValue placeholder="Select voice" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <div className="sticky top-0 z-10 bg-popover p-1 pb-2">
-                        <Input
-                          autoFocus
-                          value={voiceQuery}
-                          onChange={(e) => setVoiceQuery(e.target.value)}
-                          onKeyDown={(e) => e.stopPropagation()}
-                          placeholder="Search voice"
-                          className="h-8 rounded-full border-border bg-background pl-8 text-xs"
-                        />
-                        <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-                      </div>
-                      {filteredVoices.length === 0 && (
-                        <div className="px-2 py-3 text-center text-xs text-muted-foreground">
-                          No voice matches
+                  <div className="flex items-center gap-2">
+                    <Select
+                      value={settings.voice}
+                      onValueChange={(v) => run(() => setSetting("voice", v))}
+                      onOpenChange={(open) => {
+                        if (!open) setVoiceQuery("")
+                      }}
+                    >
+                      <SelectTrigger className="w-44 rounded-full">
+                        <SelectValue placeholder="Select voice" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <div className="sticky top-0 z-10 bg-popover p-1 pb-2">
+                          <Input
+                            autoFocus
+                            value={voiceQuery}
+                            onChange={(e) => setVoiceQuery(e.target.value)}
+                            onKeyDown={(e) => e.stopPropagation()}
+                            placeholder="Search voice"
+                            className="h-8 rounded-full border-border bg-background pl-8 text-xs"
+                          />
+                          <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
                         </div>
-                      )}
-                      {filteredVoices.map((v) => (
-                        <SelectItem key={v} value={v}>
-                          {v}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                        {filteredVoices.length === 0 && (
+                          <div className="px-2 py-3 text-center text-xs text-muted-foreground">
+                            No voice matches
+                          </div>
+                        )}
+                        {filteredVoices.map((v) => (
+                          <SelectItem key={v} value={v}>
+                            {v}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <Hint label="Generate a short sample and play it">
+                      <Button
+                        variant="outline"
+                        size="icon"
+                        className="rounded-full"
+                        disabled={testingVoice || !modelReady}
+                        onClick={testVoice}
+                      >
+                        {testingVoice ? <LoaderCircle className="animate-spin" /> : <Play />}
+                      </Button>
+                    </Hint>
+                  </div>
                 </div>
                 <div className="flex items-center justify-between gap-4">
                   <div>

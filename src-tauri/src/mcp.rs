@@ -639,8 +639,8 @@ fn tools() -> Value {
         tool("delete_page", "Delete a page. confirm=true executes.", obj(p(&[("page_id", int()), ("confirm", b())]), json!(["page_id"]))),
         tool("search_pages", "Full-text search across all books (FTS5).", obj(p(&[("query", s())]), json!(["query"]))),
         tool("list_characters", "List characters of a book (full metadata).", obj(p(&[("book_id", int())]), json!(["book_id"]))),
-        tool("create_character", "Create a character: name required; role/description/age/appearance/voice/notes optional.", obj(p(&[("book_id", int()), ("name", s()), ("role", os()), ("description", os()), ("age", os()), ("appearance", os()), ("voice", os()), ("notes", os())]), json!(["book_id", "name"]))),
-        tool("update_character", "Update any character fields (pass only what changes).", obj(p(&[("character_id", int()), ("name", os()), ("role", os()), ("description", os()), ("age", os()), ("appearance", os()), ("voice", os()), ("notes", os())]), json!(["character_id"]))),
+        tool("create_character", "Create a character: name required; role/description/age/appearance/notes optional; voice MUST be a voice id chosen from the voice enum (empty = narrator default), never a personality description.", obj(p(&[("book_id", int()), ("name", s()), ("role", os()), ("description", os()), ("age", os()), ("appearance", os()), ("voice", voice_schema()), ("notes", os())]), json!(["book_id", "name"]))),
+        tool("update_character", "Update any character fields (pass only what changes). voice MUST be a voice id from the voice enum (empty = narrator default), never a personality description.", obj(p(&[("character_id", int()), ("name", os()), ("role", os()), ("description", os()), ("age", os()), ("appearance", os()), ("voice", voice_schema()), ("notes", os())]), json!(["character_id"]))),
         tool("delete_character", "Delete a character. confirm=true executes.", obj(p(&[("character_id", int()), ("confirm", b())]), json!(["character_id"]))),
         tool("set_character_portrait", "Set a character's portrait from a local image path.", obj(p(&[("character_id", int()), ("image_path", s())]), json!(["character_id", "image_path"]))),
         tool("set_cover", "Set a book's cover from a local image path.", obj(p(&[("book_id", int()), ("image_path", s())]), json!(["book_id", "image_path"]))),
@@ -654,6 +654,30 @@ fn tools() -> Value {
 
 fn tool(name: &str, description: &str, schema: Value) -> Value {
     json!({"name": name, "description": description, "inputSchema": schema})
+}
+
+/// Narration voice ids available in the app (mirrors src/lib/story.ts VOICES).
+/// Empty string = unset, the page falls back to the narrator voice.
+const VOICE_IDS: &[&str] = &[
+    "af_heart", "af_alloy", "af_aoede", "af_bella", "af_jessica", "af_kore", "af_nicole",
+    "af_nova", "af_river", "af_sarah", "af_sky", "am_adam", "am_echo", "am_eric", "am_fenrir",
+    "am_liam", "am_michael", "am_onyx", "am_puck", "am_santa", "bf_alice", "bf_emma",
+    "bf_isabella", "bf_lily", "bm_daniel", "bm_fable", "bm_george", "bm_lewis",
+];
+
+/// Schema for character voice fields: an enum CHOICE, never free text.
+/// Agents kept filling this with personality descriptions - the schema now
+/// makes the valid values explicit.
+fn voice_schema() -> Value {
+    let mut ids: Vec<Value> = vec![json!("")];
+    for v in VOICE_IDS {
+        ids.push(json!(v));
+    }
+    json!({
+        "type": "string",
+        "enum": ids,
+        "description": "Audio voice id for this character. MUST be one of the enum values (or empty = narrator default). This is a TTS voice id, NOT a personality or speaking-style description."
+    })
 }
 
 fn handle_jsonrpc(req: &Value) -> Option<Value> {
