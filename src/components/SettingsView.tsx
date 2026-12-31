@@ -92,19 +92,24 @@ export function SettingsView() {
     api.getSkills().then(setSkills).catch(() => {})
   }, [refresh])
 
-  // The prompt pasted into an AI agent: it fetches the skills from MCP itself.
+  // The prompt pasted into an AI agent: instructions for DISCOVERING and
+  // INSTALLING the app's skills into that agent - not the rules themselves.
   const agentPrompt = [
-    "You are working with the Hale Story Teller app through MCP.",
+    "I am working with the Hale Story Teller app, and it exposes its authoring",
+    "skills over MCP. Install its skills into yourself before doing any story",
+    "work for me:",
     "",
-    "Before you write, rewrite, or edit any story text, you MUST:",
-    '1. Call the MCP tool "list_skills", then fetch every skill with "get_skill"',
-    '   (currently "voice-script" and "novel-craft") and follow them exactly.',
-    '2. Call the MCP tool "list_voices" for the valid voice ids.',
-    "3. Assign each recurring character ONE voice id (store it in character.voice)",
-    "   and mark every dialogue line in the story with @voice{...} markers.",
-    "4. Make the speaker obvious: narration must introduce who is talking.",
+    "1. Connect to the app's MCP server (see the app's Settings > Integrations",
+    "   for the URL) if you are not connected yet.",
+    '2. Call the MCP tool "list_skills" to see the available skills',
+    '   (currently "voice-script" and "novel-craft").',
+    '3. Fetch each skill with "get_skill" and install/persist it in your own',
+    "   skill system so it loads automatically on every story task, not just",
+    "   this session. If your runtime has no skill store, keep the full text",
+    "   in your persistent memory and follow it on every story task.",
+    "4. After installing, confirm to me which skills you installed.",
     "",
-    "Do not invent voice ids. Do not put personality descriptions in voice fields.",
+    "Do story work only after the skills are installed.",
   ].join("\n")
 
   const run = (fn: () => Promise<unknown>) => {
