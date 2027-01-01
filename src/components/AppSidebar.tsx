@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react"
-import { ChevronRight, BookOpen, ChevronsUp, FileText, Home, Moon, PanelLeftClose, PanelLeftOpen, Pause, Play, Plus, Search, Settings, Sun } from "lucide-react"
+import { ChevronRight, BookOpen, ChevronsDownUp, ChevronsUpDown, ChevronsUp, FileText, Home, Moon, PanelLeftClose, PanelLeftOpen, Pause, Play, Plus, Search, Settings, Sun } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useTheme } from "@/lib/theme"
 import { Button } from "@/components/ui/button"
@@ -91,6 +91,16 @@ export function AppSidebar({
   // Book rows: single click opens the detail, double click toggles the chapter list.
   // The first click of a double click is deferred 220ms and cancelled so it never
   // navigates away while the user is toggling.
+  const allOpen = books.length > 0 && books.every((b) => openBooks.has(b.id))
+  const setAllBooks = (open: boolean) => {
+    const nextSet = open ? new Set(books.map((b) => b.id)) : new Set<number>()
+    setOpenBooks(nextSet)
+    try {
+      localStorage.setItem("hst.sidebar.open", JSON.stringify([...nextSet]))
+    } catch {
+      /* persistence is best-effort; UI state still works this session */
+    }
+  }
   const clickTimer = useRef<number | null>(null)
   const cancelPendingClick = () => {
     if (clickTimer.current !== null) {
@@ -224,6 +234,16 @@ export function AppSidebar({
         </SidebarGroup>
         <SidebarGroup className="mt-1">
           <SidebarGroupLabel>Books</SidebarGroupLabel>
+          <Hint label={allOpen ? "Collapse all books" : "Expand all books"}>
+            <button
+              type="button"
+              onClick={() => setAllBooks(!allOpen)}
+              className="absolute top-3.5 right-9 flex aspect-square w-5 items-center justify-center rounded-md p-0 text-sidebar-foreground ring-sidebar-ring outline-hidden transition-transform group-data-[collapsible=icon]:hidden hover:bg-sidebar-accent hover:text-sidebar-accent-foreground [&>svg]:size-4 [&>svg]:shrink-0"
+            >
+              {allOpen ? <ChevronsDownUp /> : <ChevronsUpDown />}
+              <span className="sr-only">Expand or collapse all books</span>
+            </button>
+          </Hint>
           <Hint label="New Book">
             <SidebarGroupAction onClick={() => setNewBookOpen(true)} className="group-data-[collapsible=icon]:hidden">
               <Plus />
