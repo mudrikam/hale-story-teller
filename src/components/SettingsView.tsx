@@ -55,6 +55,15 @@ export function SettingsView() {
   const [voiceCatalog, setVoiceCatalog] = useState<
     Record<string, { age: string; character: string; usable_as_character_audio: boolean; grade: string }>
   >({})
+  const [purgeReport, setPurgeReport] = useState<{
+    dry_run: boolean
+    orphan_files: number
+    orphan_dirs: number
+    removed_files: number
+    removed_dirs: number
+    bytes: number
+  } | null>(null)
+  const [purging, setPurging] = useState(false)
   const [mcpPort, setMcpPort] = useState("8765")
   const [tab, setTab] = useState<TabId>("models")
   const [voiceQuery, setVoiceQuery] = useState("")
@@ -914,6 +923,53 @@ export function SettingsView() {
                     >
                       <FolderOpen /> Open data folder
                     </Button>
+                  </div>
+                  <div className="flex items-center justify-between gap-4 border-t pt-4">
+                    <div className="min-w-0">
+                      <div className="text-sm font-medium">Purge orphan files</div>
+                      <div className="text-xs text-muted-foreground">
+                        Removes audio, cover, and portrait files left on disk by deleted books,
+                        chapters, and pages. Runs a scan first - nothing is deleted until you confirm.
+                      </div>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      {purgeReport && (
+                        <span className="text-xs text-muted-foreground">
+                          {purgeReport.dry_run
+                            ? `${purgeReport.orphan_files} file(s) in ${purgeReport.orphan_dirs} folder(s) - ${(purgeReport.bytes / 1048576).toFixed(1)} MB`
+                            : `Deleted ${purgeReport.removed_files} file(s) / ${purgeReport.removed_dirs} folder(s) - ${(purgeReport.bytes / 1048576).toFixed(1)} MB freed`}
+                        </span>
+                      )}
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="rounded-full"
+                        disabled={!dataRoot || purging}
+                        onClick={() =>
+                          run(async () => {
+                            setPurging(true)
+                            try {
+                              const confirm = purgeReport?.dry_run === true
+                              const report = await api.purgeOrphans(confirm)
+                              setPurgeReport(report)
+                            } finally {
+                              setPurging(false)
+                            }
+                          })
+                        }
+                      >
+                        {purging ? (
+                          <LoaderCircle className="animate-spin" />
+                        ) : (
+                          <Trash2 />
+                        )}
+                        {purgeReport?.dry_run
+                          ? `Delete ${purgeReport.orphan_files} orphan file(s)`
+                          : purgeReport && !purgeReport.dry_run
+                            ? "Rescan"
+                            : "Scan orphans"}
+                      </Button>
+                    </div>
                   </div>
                 </CardContent>
               </Card>

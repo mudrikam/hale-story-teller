@@ -238,7 +238,17 @@ fn op_delete_book(args: &Value) -> Result<Value, String> {
             .unwrap_or_else(|_| "?".into());
         return Ok(json!({"dry_run": true, "message": format!("deleting this book also deletes {detail}. Re-call with confirm=true to execute.")}));
     }
+    // Collect the book's on-disk assets BEFORE the cascade so the audio
+    // folder, covers and portraits do not linger as orphans after the delete.
+    let paths = crate::db::book_asset_paths(&conn, book_id).map_err(|e| e.to_string())?;
     exec(&conn, "DELETE FROM books WHERE id = ?", &[&book_id])?;
+    let root = data_root_str();
+    if !root.is_empty() {
+        let _ = std::fs::remove_dir_all(PathBuf::from(&root).join("audio").join(book_id.to_string()));
+        for p in &paths {
+            let _ = std::fs::remove_file(p);
+        }
+    }
     Ok(json!({"deleted": true, "book_id": book_id, "title": title}))
 }
 

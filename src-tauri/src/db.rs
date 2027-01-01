@@ -153,6 +153,38 @@ pub fn delete_book(conn: &Connection, id: i64) -> Result<usize> {
     conn.execute("DELETE FROM books WHERE id = ?1", params![id])
 }
 
+/// Every on-disk asset path belonging to a book: its cover, chapter covers,
+/// character portraits and page audio files. Collected BEFORE the rows
+/// cascade so delete flows can remove the files from disk afterwards.
+pub fn book_asset_paths(conn: &Connection, id: i64) -> Result<Vec<String>> {
+    fn push(paths: &mut Vec<String>, v: Option<String>) {
+        if let Some(p) = v.filter(|p| !p.is_empty()) {
+            paths.push(p)
+        }
+    }
+    let mut paths: Vec<String> = Vec::new();
+    if let Ok(p) = conn.query_row("SELECT cover_path FROM books WHERE id = ?1", params![id], |r| {
+        r.get::<_, Option<String>>(0)
+    }) {
+        push(&mut paths, p);
+    }
+    let mut stmt = conn.prepare("SELECT cover_path FROM chapters WHERE book_id = ?1")?;
+    for row in stmt.query_map(params![id], |r| r.get::<_, Option<String>>(0))? {
+        push(&mut paths, row?);
+    }
+    let mut stmt = conn.prepare("SELECT portrait_path FROM characters WHERE book_id = ?1")?;
+    for row in stmt.query_map(params![id], |r| r.get::<_, Option<String>>(0))? {
+        push(&mut paths, row?);
+    }
+    let mut stmt = conn.prepare(
+        "SELECT p.audio_path FROM pages p JOIN chapters c ON c.id = p.chapter_id WHERE c.book_id = ?1",
+    )?;
+    for row in stmt.query_map(params![id], |r| r.get::<_, Option<String>>(0))? {
+        push(&mut paths, row?);
+    }
+    Ok(paths)
+}
+
 pub fn add_chapter(conn: &Connection, book_id: i64, idx: i64, title: &str) -> Result<i64> {
     conn.execute(
         "INSERT INTO chapters (book_id, idx, title) VALUES (?1, ?2, ?3)",

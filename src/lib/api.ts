@@ -212,6 +212,15 @@ export const api = {
         usable_as_character_audio: boolean
       }[]
     >("voice_catalog"),
+  purgeOrphans: (confirm: boolean) =>
+    call<{
+      dry_run: boolean
+      orphan_files: number
+      orphan_dirs: number
+      removed_files: number
+      removed_dirs: number
+      bytes: number
+    }>("purge_orphans", { confirm }),
   setPrompt: (entityKind: string, entityId: number, field: string, value: string) =>
     call<void>("set_prompt", { entityKind, entityId, field, value }),
   getPrompts: (entityKind: string, entityId: number) =>

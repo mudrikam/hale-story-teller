@@ -412,7 +412,132 @@ pub fn list_books(state: State<AppState>) -> Result<Vec<Book>, String> {
 
 #[tauri::command]
 pub fn delete_book(state: State<AppState>, id: i64) -> Result<(), String> {
-    with_db(&state, |c| db::delete_book(c, id)).map(|_| ())
+    let paths = with_db(&state, |c| db::book_asset_paths(c, id))?;
+    with_db(&state, |c| db::delete_book(c, id))?;
+    // Audio lives in a per-book folder - remove it whole (covers every
+    // historical WAV from regenerations), then the individually stored
+    // covers/portraits. Best-effort: a locked file is skipped, not fatal.
+    if let Some(root) = state.data_root.lock().ok().and_then(|g| g.clone()) {
+        let _ = std::fs::remove_dir_all(root.join("audio").join(id.to_string()));
+        for p in &paths {
+            let _ = std::fs::remove_file(p);
+        }
+    }
+    Ok(())
+}
+
+/// Purge orphan files: assets on disk whose DB rows are gone - whole audio
+/// folders of deleted books, unreferenced WAVs in live folders, and
+/// covers/portraits no row points at. Dry run by default; confirm=true deletes.
+#[tauri::command]
+pub fn purge_orphans(state: State<AppState>, confirm: bool) -> Result<Value, String> {
+    let root = state
+        .data_root
+        .lock()
+        .ok()
+        .and_then(|g| g.clone())
+        .ok_or("data folder not configured")?;
+    with_db(&state, |c| {
+        let mut referenced: std::collections::HashSet<String> = std::collections::HashSet::new();
+        for q in [
+            "SELECT cover_path FROM books WHERE cover_path IS NOT NULL AND cover_path <> ''",
+            "SELECT cover_path FROM chapters WHERE cover_path IS NOT NULL AND cover_path <> ''",
+            "SELECT portrait_path FROM characters WHERE portrait_path IS NOT NULL AND portrait_path <> ''",
+            "SELECT audio_path FROM pages WHERE audio_path IS NOT NULL AND audio_path <> ''",
+        ] {
+            let mut stmt = c.prepare(q)?;
+            let mut rows = stmt.query([])?;
+            while let Some(r) = rows.next()? {
+                if let Some(p) = r.get::<_, Option<String>>(0)?.filter(|p| !p.is_empty()) {
+                    referenced.insert(p);
+                }
+            }
+        }
+        let mut files: Vec<std::path::PathBuf> = Vec::new();
+        let mut dirs: Vec<std::path::PathBuf> = Vec::new();
+        let mut stmt = c.prepare("SELECT id FROM books")?;
+        let book_ids: std::collections::HashSet<i64> =
+            stmt.query_map([], |r| r.get(0))?.filter_map(|r| r.ok()).collect();
+        let audio_dir = root.join("audio");
+        if audio_dir.exists() {
+            for entry in std::fs::read_dir(&audio_dir)?.flatten() {
+                let p = entry.path();
+                if !p.is_dir() {
+                    continue;
+                }
+                let Some(name) = p.file_name().and_then(|n| n.to_str()) else {
+                    continue;
+                };
+                let Ok(bid) = name.parse::<i64>() else {
+                    continue;
+                };
+                if !book_ids.contains(&bid) {
+                    dirs.push(p);
+                    continue;
+                }
+                for f in std::fs::read_dir(&p)?.flatten() {
+                    let fp = f.path();
+                    let is_wav = fp
+                        .extension()
+                        .and_then(|e| e.to_str())
+                        .map(|e| e.eq_ignore_ascii_case("wav"))
+                        .unwrap_or(false);
+                    if !is_wav {
+                        continue;
+                    }
+                    let s = fp.to_string_lossy().into_owned();
+                    if !referenced.contains(&s) {
+                        files.push(fp);
+                    }
+                }
+            }
+        }
+        for dir_name in ["covers", "portraits"] {
+            let dir = root.join(dir_name);
+            if !dir.exists() {
+                continue;
+            }
+            for f in std::fs::read_dir(&dir)?.flatten() {
+                let fp = f.path();
+                if !fp.is_file() {
+                    continue;
+                }
+                let s = fp.to_string_lossy().into_owned();
+                if !referenced.contains(&s) {
+                    files.push(fp);
+                }
+            }
+        }
+        let mut removed = 0usize;
+        let mut dirs_removed = 0usize;
+        let mut bytes = 0u64;
+        if confirm {
+            for f in &files {
+                let size = std::fs::metadata(f).map(|m| m.len()).unwrap_or(0);
+                if std::fs::remove_file(f).is_ok() {
+                    removed += 1;
+                    bytes += size;
+                }
+            }
+            for d in &dirs {
+                if std::fs::remove_dir_all(d).is_ok() {
+                    dirs_removed += 1;
+                }
+            }
+        } else {
+            for p in files.iter().chain(dirs.iter()) {
+                bytes += std::fs::metadata(p).map(|m| m.len()).unwrap_or(0);
+            }
+        }
+        Ok(json!({
+            "dry_run": !confirm,
+            "orphan_files": files.len(),
+            "orphan_dirs": dirs.len(),
+            "removed_files": removed,
+            "removed_dirs": dirs_removed,
+            "bytes": bytes,
+        }))
+    })
 }
 
 #[tauri::command]

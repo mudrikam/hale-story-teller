@@ -135,6 +135,7 @@ pub fn run() {
             commands::voice_guide,
             commands::skills_all,
             commands::voice_catalog,
+            commands::purge_orphans,
             models_manager::model_cards_list,
             models_manager::model_install,
             models_manager::model_delete,
