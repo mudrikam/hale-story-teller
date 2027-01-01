@@ -91,7 +91,6 @@ export function AppSidebar({
   // Book rows: single click opens the detail, double click toggles the chapter list.
   // The first click of a double click is deferred 220ms and cancelled so it never
   // navigates away while the user is toggling.
-  const allOpen = books.length > 0 && books.every((b) => openBooks.has(b.id))
   const setAllBooks = (open: boolean) => {
     const nextSet = open ? new Set(books.map((b) => b.id)) : new Set<number>()
     setOpenBooks(nextSet)
@@ -234,14 +233,24 @@ export function AppSidebar({
         </SidebarGroup>
         <SidebarGroup className="mt-1">
           <SidebarGroupLabel>Books</SidebarGroupLabel>
-          <Hint label={allOpen ? "Collapse all books" : "Expand all books"}>
+          <Hint label="Expand all books">
             <button
               type="button"
-              onClick={() => setAllBooks(!allOpen)}
+              onClick={() => setAllBooks(true)}
+              className="absolute top-3.5 right-15 flex aspect-square w-5 items-center justify-center rounded-md p-0 text-sidebar-foreground ring-sidebar-ring outline-hidden transition-transform group-data-[collapsible=icon]:hidden hover:bg-sidebar-accent hover:text-sidebar-accent-foreground [&>svg]:size-4 [&>svg]:shrink-0"
+            >
+              <ChevronsUpDown />
+              <span className="sr-only">Expand all books</span>
+            </button>
+          </Hint>
+          <Hint label="Collapse all books">
+            <button
+              type="button"
+              onClick={() => setAllBooks(false)}
               className="absolute top-3.5 right-9 flex aspect-square w-5 items-center justify-center rounded-md p-0 text-sidebar-foreground ring-sidebar-ring outline-hidden transition-transform group-data-[collapsible=icon]:hidden hover:bg-sidebar-accent hover:text-sidebar-accent-foreground [&>svg]:size-4 [&>svg]:shrink-0"
             >
-              {allOpen ? <ChevronsDownUp /> : <ChevronsUpDown />}
-              <span className="sr-only">Expand or collapse all books</span>
+              <ChevronsDownUp />
+              <span className="sr-only">Collapse all books</span>
             </button>
           </Hint>
           <Hint label="New Book">
